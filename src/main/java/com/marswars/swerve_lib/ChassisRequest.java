@@ -51,6 +51,7 @@ public interface ChassisRequest {
         public Translation2d[] moduleLocations;
         public Rotation2d operatorForwardDirection;
         public double updatePeriod;
+        public double maxWheelSpeed;
     }
 
     /**
@@ -62,6 +63,11 @@ public interface ChassisRequest {
      */
     public void apply(ChassisRequestParameters parameters, Module... modulesToApply);
 
+    private static SwerveModuleState[] toModuleStates(ChassisRequestParameters parameters, ChassisSpeeds speeds, Translation2d CenterOfRotation){
+        var states = parameters.kinematics.toSwerveModuleStates(speeds, CenterOfRotation);
+        parameters.kinematics.desaturateWheelSpeeds(states, parameters.maxWheelSpeed);
+        return states;
+    }
     /**
      * Sets the swerve drive module states to point inward on the robot in an "X" fashion, creating
      * a natural brake which will oppose any motion.
@@ -69,10 +75,10 @@ public interface ChassisRequest {
     public class SwerveDriveBrake implements ChassisRequest {
 
         /** The type of control request to use for the drive motor. */
-        public Module.DriveControlMode DriveRequestType = Module.DriveControlMode.OPEN_LOOP;
+        Module.DriveControlMode DriveRequestType = Module.DriveControlMode.OPEN_LOOP;
 
         /** The type of control request to use for the steer motor. */
-        public Module.SteerControlMode SteerRequestType = Module.SteerControlMode.CLOSED_LOOP;
+        Module.SteerControlMode SteerRequestType = Module.SteerControlMode.CLOSED_LOOP;
 
     /** {@inheritDoc} */
     public void apply(ChassisRequestParameters parameters, Module... modulesToApply) {
@@ -132,10 +138,10 @@ public interface ChassisRequest {
         public Translation2d CenterOfRotation = new Translation2d();
 
         /** The type of control request to use for the drive motor. */
-        public Module.DriveControlMode DriveRequestType = Module.DriveControlMode.OPEN_LOOP;
+        Module.DriveControlMode DriveRequestType = Module.DriveControlMode.OPEN_LOOP;
 
         /** The type of control request to use for the steer motor. */
-        public Module.SteerControlMode SteerRequestType = Module.SteerControlMode.CLOSED_LOOP;
+        Module.SteerControlMode SteerRequestType = Module.SteerControlMode.CLOSED_LOOP;
 
         /** The perspective to use when determining which direction is forward. */
         public XPositiveReference XPositiveReference =
@@ -173,7 +179,7 @@ public interface ChassisRequest {
                                     parameters.currentPose.getRotation()),
                             parameters.updatePeriod);
 
-            var states = parameters.kinematics.toSwerveModuleStates(speeds, CenterOfRotation);
+            var states = toModuleStates(parameters, speeds, CenterOfRotation);
 
             for (int i = 0; i < modulesToApply.length; ++i) {
                 modulesToApply[i].runSetpoint(states[i], DriveRequestType, SteerRequestType);
@@ -368,7 +374,7 @@ public interface ChassisRequest {
                                     parameters.currentPose.getRotation()),
                             parameters.updatePeriod);
 
-            var states = parameters.kinematics.toSwerveModuleStates(speeds, CenterOfRotation);
+            var states = toModuleStates(parameters, speeds, CenterOfRotation);
 
             for (int i = 0; i < modulesToApply.length; ++i) {
                 modulesToApply[i].runSetpoint(states[i], DriveRequestType, SteerRequestType);
@@ -624,7 +630,7 @@ public interface ChassisRequest {
             }
             ChassisSpeeds speeds = new ChassisSpeeds(toApplyX, toApplyY, toApplyOmega);
 
-            var states = parameters.kinematics.toSwerveModuleStates(speeds, CenterOfRotation);
+            var states = toModuleStates(parameters, speeds, CenterOfRotation);
 
             for (int i = 0; i < modulesToApply.length; ++i) {
                 modulesToApply[i].runSetpoint(states[i], DriveRequestType, SteerRequestType);
@@ -716,7 +722,7 @@ public interface ChassisRequest {
 
     /** {@inheritDoc} */
     public void apply(ChassisRequestParameters parameters, Module... modulesToApply) {
-            var states = parameters.kinematics.toSwerveModuleStates(Speeds, CenterOfRotation);
+            var states = toModuleStates(parameters, Speeds, CenterOfRotation);
             for (int i = 0; i < modulesToApply.length; ++i) {
                 modulesToApply[i].runSetpoint(states[i], DriveRequestType, SteerRequestType);
             }
@@ -793,7 +799,7 @@ public interface ChassisRequest {
                                     Speeds, parameters.currentPose.getRotation()),
                             parameters.updatePeriod);
 
-            var states = parameters.kinematics.toSwerveModuleStates(speeds, CenterOfRotation);
+            var states = toModuleStates(parameters, speeds, CenterOfRotation);
 
             for (int i = 0; i < modulesToApply.length; ++i) {
                 modulesToApply[i].runSetpoint(states[i], DriveRequestType, SteerRequestType);
@@ -934,7 +940,7 @@ public interface ChassisRequest {
                             new ChassisSpeeds(toApplyVx, toApplyVy, toApplyOmega),
                             parameters.updatePeriod);
 
-            var states = parameters.kinematics.toSwerveModuleStates(speeds, CenterOfRotation);
+            var states = toModuleStates(parameters, speeds, CenterOfRotation);
 
             for (int i = 0; i < modulesToApply.length; ++i) {
                 modulesToApply[i].runSetpoint(states[i], DriveRequestType, SteerRequestType);
