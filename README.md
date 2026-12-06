@@ -109,7 +109,7 @@ This library depends on:
 - WPILib 2026+
 - Phoenix 6 (CTRE)
 - Jackson (JSON processing)
-- Various vendor libraries (Maplesim, Playing With Fusion, etc.)
+- Various vendor libraries (Playing With Fusion, etc.)
 - Java-WebSocket 1.6.0, for the behavior-tree live server. MW-Lib's published package doesn't list
   its dependencies, so robot projects must add
   `implementation 'org.java-websocket:Java-WebSocket:1.6.0'` themselves.

@@ -26,9 +26,6 @@ repositories {
     url = "https://maven.revrobotics.com/"
   }
   maven {
-    url = "https://shenzhen-robotics-alliance.github.io/maple-sim/vendordep/repos/releases"
-  }
-  maven {
     url = "https://www.playingwithfusion.com/frc/maven/"
   }
   maven {
@@ -121,7 +118,6 @@ dependencies {
     
     // Vendor dependencies
     implementation "com.ctre.phoenix6:wpiapi-java:26.1.1"
-    implementation "org.ironmaple:maplesim-java:0.4.0-beta"
     // AdvantageKit (log replay). akit-java is compile+runtime; the akit-wpilibio JNI conduit
     // ships via the AdvantageKit vendordep in the consuming robot project. akit-autolog generates
     // the *InputsAutoLogged structs from @AutoLog.
@@ -219,7 +215,6 @@ def docsBaseUrl = 'https://frc-team-4143.github.io/MW-Lib'
 // extracted dirs alongside the main docs.
 def vendorJavadocs = [
     phoenix6: 'com.ctre.phoenix6:wpiapi-java:26.1.1',
-    maplesim: 'org.ironmaple:maplesim-java:0.4.0-beta',
     pwf     : 'com.playingwithfusion.frc:PlayingWithFusion-java:2026.2.25',
     grapple : 'au.grapplerobotics:libgrapplefrcjava:2025.1.3',
 ]

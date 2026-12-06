@@ -338,6 +338,11 @@ public class RollerMech extends MechBase {
                 break;
             case DUTY_CYCLE:
                 motors_[0].setControl(duty_cycle_request_);
+                if(!motors_[0].isConnected()){
+                    for(int i = 0; i < motors_.length; i++){
+                        motors_[i].setControl(duty_cycle_request_);
+                    }
+                }
                 break;
             case CURRENT:
                 filtered_torque_current_ = current_filter_.calculate(inputs_.torqueCurrentDraw[0]);
