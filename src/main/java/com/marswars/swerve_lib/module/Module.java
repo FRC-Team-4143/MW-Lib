@@ -85,7 +85,7 @@ public abstract class Module extends MechBase {
                         "Disconnected module encoder on module "
                                 + Integer.toString(this.module_index_)
                                 + ".",
-                        AlertType.kWarning);
+                        AlertType.kError);
     }
 
     /** Runs the module with the specified setpoint state. Mutates the state to optimize it. */
