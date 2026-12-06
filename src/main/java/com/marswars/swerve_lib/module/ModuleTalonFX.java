@@ -152,15 +152,15 @@ public class ModuleTalonFX extends Module {
                             MWPreferences.getInstance()
                                     .getPreferenceDouble(offset_name, 0.0));
             if(encoder_offset.getRotations() == 0.0){
-                module_encoder_alert_.set(true);
-                module_encoder_alert_.setText("Unable to read module encoder on module "
+                 module_encoder_alert_.setText("Unable to read module encoder on module "
                                 + Integer.toString(this.module_index_)
                                 + ".");
-            }else if(encoder_offset.getRotations() < 0.0 || encoder_offset.getRotations() > 1.0){
                 module_encoder_alert_.set(true);
+            }else if(encoder_offset.getRotations() < 0.0 || encoder_offset.getRotations() > 1.0){
                 module_encoder_alert_.setText("Module encoder offset out of range on module "
                                 + Integer.toString(this.module_index_)
                                 + ".");
+                module_encoder_alert_.set(true);
             }
             Rotation2d zero_position = encoder_value.minus(encoder_offset);
             steer_talonfx_.setPosition(zero_position.getRotations());
