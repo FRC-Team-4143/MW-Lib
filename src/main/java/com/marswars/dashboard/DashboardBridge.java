@@ -1,5 +1,9 @@
 package com.marswars.dashboard;
 
+import com.marswars.logging.MwLog;
+import org.littletonrobotics.junction.LogTable;
+import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.net.WebServer;
 import org.wpilib.networktables.BooleanPublisher;
 import org.wpilib.networktables.BooleanSubscriber;
@@ -159,21 +163,72 @@ public class DashboardBridge {
         pending_int_changes_.clear();
         pending_bool_changes_.clear();
 
-        for (var entry : int_subscribers_.entrySet()) {
-            if (entry.getValue().readQueue().length > 0) {
-                int value = (int) entry.getValue().get();
-                pending_int_changes_.put(entry.getKey(), value);
-                current_int_values_.put(entry.getKey(), value);
+        if (!MwLog.isReplay()) {
+            for (var entry : int_subscribers_.entrySet()) {
+                if (entry.getValue().readQueue().length > 0) {
+                    pending_int_changes_.put(entry.getKey(), (int) entry.getValue().get());
+                }
+            }
+            for (var entry : bool_subscribers_.entrySet()) {
+                if (entry.getValue().readQueue().length > 0) {
+                    pending_bool_changes_.put(entry.getKey(), entry.getValue().get());
+                }
             }
         }
-        for (var entry : bool_subscribers_.entrySet()) {
-            if (entry.getValue().readQueue().length > 0) {
-                boolean value = entry.getValue().get();
-                pending_bool_changes_.put(entry.getKey(), value);
-                current_bool_values_.put(entry.getKey(), value);
-            }
-        }
+
+        // Dashboard presses are robot inputs: logged on the robot, read back from the log in replay
+        Logger.processInputs("DashboardBridge" + config_.toRobotTable(), inputs_);
+
+        current_int_values_.putAll(pending_int_changes_);
+        current_bool_values_.putAll(pending_bool_changes_);
     }
+
+    /** This tick's inbound changes, as parallel arrays of channel names and values. */
+    final LoggableInputs inputs_ =
+            new LoggableInputs() {
+                @Override
+                public void toLog(LogTable table) {
+                    var ints = List.copyOf(pending_int_changes_.entrySet());
+                    var bools = List.copyOf(pending_bool_changes_.entrySet());
+                    boolean[] bool_values = new boolean[bools.size()];
+                    for (int i = 0; i < bool_values.length; i++) {
+                        bool_values[i] = bools.get(i).getValue();
+                    }
+                    table.put("ChangedInts", names(ints));
+                    table.put(
+                            "ChangedIntValues",
+                            ints.stream().mapToInt(Map.Entry::getValue).toArray());
+                    table.put("ChangedBools", names(bools));
+                    table.put("ChangedBoolValues", bool_values);
+                }
+
+                @Override
+                public void fromLog(LogTable table) {
+                    pending_int_changes_.clear();
+                    pending_bool_changes_.clear();
+                    String[] ints = table.get("ChangedInts", new String[0]);
+                    int[] int_values = table.get("ChangedIntValues", new int[0]);
+                    String[] bools = table.get("ChangedBools", new String[0]);
+                    boolean[] bool_values = table.get("ChangedBoolValues", new boolean[0]);
+                    // A channel this code no longer has is skipped
+                    for (DashboardChannel channel : channels_) {
+                        int int_index = List.of(ints).indexOf(channel.name());
+                        if (int_index >= 0 && int_subscribers_.containsKey(channel)) {
+                            pending_int_changes_.put(channel, int_values[int_index]);
+                        }
+                        int bool_index = List.of(bools).indexOf(channel.name());
+                        if (bool_index >= 0 && bool_subscribers_.containsKey(channel)) {
+                            pending_bool_changes_.put(channel, bool_values[bool_index]);
+                        }
+                    }
+                }
+
+                private String[] names(List<? extends Map.Entry<DashboardChannel, ?>> changes) {
+                    return changes.stream()
+                            .map(change -> change.getKey().name())
+                            .toArray(String[]::new);
+                }
+            };
 
     /** Did the dashboard send a new value for this bidirectional int channel this tick? */
     public OptionalInt getIntIfChanged(DashboardChannel channel) {

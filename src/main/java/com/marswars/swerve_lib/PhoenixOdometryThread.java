@@ -26,7 +26,7 @@ import org.wpilib.math.util.UnitConversions;
 import org.wpilib.units.measure.Angle;
 import org.wpilib.driverstation.DriverStation;
 import org.wpilib.framework.RobotBase;
-import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
 import com.marswars.swerve_lib.SwerveMeasurements.GyroMeasurement;
 import com.marswars.swerve_lib.SwerveMeasurements.ModuleMeasurement;
 import com.marswars.swerve_lib.SwerveMeasurements.SwerveMeasurement;
@@ -360,6 +360,15 @@ public class PhoenixOdometryThread extends Thread {
         return swerveSamples;
     }
 
+    /**
+     * The real clock, for samples taken on this thread. Not {@code Timer.getTimestamp()}:
+     * AdvantageKit holds that one still for a whole robot loop, so every sample taken during a
+     * loop would get the same time.
+     */
+    static double sampleClockSeconds() {
+        return Timer.getMonotonicTimestamp();
+    }
+
     /** {@inheritDoc} */
     @Override
     public void run() {
@@ -388,7 +397,7 @@ public class PhoenixOdometryThread extends Thread {
                 // Sample timestamp is current FPGA time minus average CAN latency
                 // Default timestamps from Phoenix are NOT compatible with
                 // FPGA timestamps, this solution is imperfect but close
-                double timestamp = RobotController.getTime() / 1e6;
+                double timestamp = sampleClockSeconds();
                 double totalLatency = 0.0;
                 for (BaseStatusSignal signal : all_signals_) {
                     totalLatency += signal.getTimestamp().getLatency();

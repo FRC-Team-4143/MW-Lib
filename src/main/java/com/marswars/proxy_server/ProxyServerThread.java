@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * Proxy server thread for handling UDP communication with external systems.
@@ -174,7 +175,7 @@ public class ProxyServerThread extends Thread {
         
         ClientConnection(SocketAddress address) {
             this.address = address;
-            this.last_packet_time = Timer.getTimestamp();
+            this.last_packet_time = Timer.getMonotonicTimestamp();
             this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.BOTH);
             this.connected = true; // Start as connected when first packet received
             // Create alert with client-specific name. strip just the address for readability (e.g. "
@@ -185,13 +186,14 @@ public class ProxyServerThread extends Thread {
         }
         
         void updatePacketReceived(String payload) {
-            this.last_packet_time = Timer.getTimestamp();
-            MwLog.log("Proxy/"+name + "/LastPacketTime", last_packet_time);
-            MwLog.log("Proxy/"+name + "/LastPacket", payload);
+            this.last_packet_time = Timer.getMonotonicTimestamp();
+            double time = last_packet_time;
+            logLater("Proxy/" + name + "/LastPacketTime", key -> MwLog.log(key, time));
+            logLater("Proxy/" + name + "/LastPacket", key -> MwLog.log(key, payload));
         }
         
         void updateConnectionStatus() {
-            double current_time = Timer.getTimestamp();
+            double current_time = Timer.getMonotonicTimestamp();
             double time_since_last_packet = current_time - last_packet_time;
             boolean is_receiving = time_since_last_packet < CONNECTION_TIMEOUT_SECONDS;
             connected = debouncer.calculate(is_receiving);
@@ -199,6 +201,26 @@ public class ProxyServerThread extends Thread {
         }
     }
     
+    // Newest value of each log field written by this thread, waiting for the robot loop
+    private static final Map<String, Consumer<String>> pending_logs_ = new ConcurrentHashMap<>();
+
+    /**
+     * Logs from this thread. AdvantageKit's Logger may only be used on the robot loop's thread, so
+     * the value waits until the loop next reads the tag solutions.
+     */
+    private static void logLater(String key, Consumer<String> write) {
+        pending_logs_.put(key, write);
+    }
+
+    private static void writePendingLogs() {
+        for (String key : pending_logs_.keySet()) {
+            Consumer<String> write = pending_logs_.remove(key);
+            if (write != null) {
+                write.accept(key);
+            }
+        }
+    }
+
     // Camera connection tracking (per camera serial number)
     private static final double CAMERA_TIMEOUT_SECONDS = 2.0; // Consider camera disconnected after 2 seconds
     private final Map<String, CameraConnection> cameras_ = new ConcurrentHashMap<>();
@@ -217,7 +239,7 @@ public class ProxyServerThread extends Thread {
         CameraConnection(String cameraSerial, String clientKey, String clientName) {
             this.cameraSerial = cameraSerial;
             this.clientKey = clientKey;
-            this.last_packet_time = Timer.getTimestamp();
+            this.last_packet_time = Timer.getMonotonicTimestamp();
             this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.BOTH);
             this.connected = true; // Start as connected when first packet received
             // Create alert with camera-specific name including client for debugging
@@ -226,12 +248,13 @@ public class ProxyServerThread extends Thread {
         }
         
         void updatePacketReceived() {
-            this.last_packet_time = Timer.getTimestamp();
-            MwLog.log("Proxy/Camera/" + cameraSerial + "/LastPacketTime", last_packet_time);
+            this.last_packet_time = Timer.getMonotonicTimestamp();
+            double time = last_packet_time;
+            logLater("Proxy/Camera/" + cameraSerial + "/LastPacketTime", key -> MwLog.log(key, time));
         }
         
         void updateConnectionStatus() {
-            double current_time = Timer.getTimestamp();
+            double current_time = Timer.getMonotonicTimestamp();
             double time_since_last_packet = current_time - last_packet_time;
             boolean is_receiving = time_since_last_packet < CAMERA_TIMEOUT_SECONDS;
             connected = debouncer.calculate(is_receiving);
@@ -351,12 +374,14 @@ public class ProxyServerThread extends Thread {
             try {
                 receive_envelope_.clearQuick().mergeFrom(receive_source_);
             } catch (IOException e) {
-                MwLog.log("Proxy/DroppedPacket", "malformed envelope from " + client_key);
+                logLater("Proxy/DroppedPacket",
+                        key -> MwLog.log(key, "malformed envelope from " + client_key));
                 return false;
             }
             if (receive_envelope_.getProtocolVersion() != PROTOCOL_VERSION) {
-                MwLog.log("Proxy/DroppedPacket", "protocol_version " + receive_envelope_.getProtocolVersion()
-                        + " from " + client_key + " (expected " + PROTOCOL_VERSION + ")");
+                String reason = "protocol_version " + receive_envelope_.getProtocolVersion()
+                        + " from " + client_key + " (expected " + PROTOCOL_VERSION + ")";
+                logLater("Proxy/DroppedPacket", key -> MwLog.log(key, reason));
                 return false;
             }
             
@@ -499,7 +524,7 @@ public class ProxyServerThread extends Thread {
      */
     public double getTimeSinceLastPacket() {
         return clients_.values().stream()
-            .mapToDouble(c -> Timer.getTimestamp() - c.last_packet_time)
+            .mapToDouble(c -> Timer.getMonotonicTimestamp() - c.last_packet_time)
             .min()
             .orElse(Double.MAX_VALUE);
     }
@@ -544,7 +569,7 @@ public class ProxyServerThread extends Thread {
         if (camera == null) {
             return Double.MAX_VALUE;
         }
-        return Timer.getTimestamp() - camera.last_packet_time;
+        return Timer.getMonotonicTimestamp() - camera.last_packet_time;
     }
 
     /**
@@ -653,6 +678,7 @@ public class ProxyServerThread extends Thread {
      * @return list of recent {@link TagSolutionData} with pose estimates and detected tag IDs
      */
     public List<TagSolutionData> getLatestTagSolutions() {
+        writePendingLogs();
         if (!MwLog.isReplay()) {
             List<TagSolutionData> solutions = tag_solutions_.toList();
             int n = solutions.size();

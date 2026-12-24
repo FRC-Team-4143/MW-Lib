@@ -2,6 +2,7 @@ package com.marswars.dashboard;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.littletonrobotics.junction.LogTable;
 import org.wpilib.networktables.IntegerPublisher;
 import org.wpilib.networktables.IntegerSubscriber;
 import org.wpilib.networktables.NetworkTableInstance;
@@ -192,5 +193,33 @@ public class DashboardBridgeTest {
                 1,
                 dashboardSide.readQueue().length,
                 "echoing a just-received value must still publish, not be suppressed as unchanged");
+    }
+
+    @Test
+    public void dashboardChangesSurviveALogRoundTrip() {
+        DashboardBridge robot = newBridge(BIDI_INT, BIDI_BOOL);
+        nt_.getTable(CONFIG.toRobotTable()).getIntegerTopic(BIDI_INT.name()).publish().set(7);
+        nt_.getTable(CONFIG.toRobotTable()).getBooleanTopic(BIDI_BOOL.name()).publish().set(true);
+        robot.readInputs();
+        LogTable log = new LogTable(0);
+        robot.inputs_.toLog(log);
+
+        // The replayed robot has no dashboard, only the log
+        DashboardBridge replay = newBridge(OUTPUT_BOOL, BIDI_BOOL, BIDI_INT);
+        replay.inputs_.fromLog(log);
+
+        assertEquals(7, replay.getIntIfChanged(BIDI_INT).orElseThrow());
+        assertTrue(replay.getBoolIfChanged(BIDI_BOOL).orElseThrow());
+    }
+
+    @Test
+    public void quietLoopReplaysAsNoChange() {
+        LogTable log = new LogTable(0);
+        newBridge(BIDI_INT).inputs_.toLog(log);
+
+        DashboardBridge replay = newBridge(BIDI_INT);
+        replay.inputs_.fromLog(log);
+
+        assertTrue(replay.getIntIfChanged(BIDI_INT).isEmpty());
     }
 }

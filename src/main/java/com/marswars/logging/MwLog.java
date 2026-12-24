@@ -11,7 +11,14 @@ import org.wpilib.util.struct.StructSerializable;
 import org.wpilib.util.Alert;
 import org.wpilib.util.Alert.Level;
 import org.wpilib.framework.RobotBase;
+import org.wpilib.hardware.power.PowerDistribution;
+import com.ctre.phoenix6.SignalLogger;
+import java.io.EOFException;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.util.NoSuchElementException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +30,7 @@ import org.littletonrobotics.junction.mechanism.LoggedMechanism2d;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
+import org.tukaani.xz.XZInputStream;
 import org.wpilib.tunable.TunableDouble;
 import org.wpilib.tunable.Tunables;
 
@@ -39,6 +47,15 @@ public final class MwLog {
     private MwLog() {}
 
     private static boolean initialized_ = false;
+
+    /** Where vendor logs wait to be copied into the robot log; the path AdvantageKit recommends. */
+    private static final String VENDOR_LOG_DIRECTORY = "/home/systemcore/logs/";
+
+    /** Metadata is in the first loop's data, so only this much of a log is read to find it. */
+    private static final int METADATA_SEARCH_BYTES = 8 * 1024 * 1024;
+
+    /** The robot's log file writer; null in simulation and replay. */
+    private static WPILOGWriter robot_log_writer_ = null;
 
     // Tunable registry — AdvantageKit logs and replays the values (its tunable backend);
     // we only need to detect value changes and invoke the consumer.
@@ -85,8 +102,8 @@ public final class MwLog {
         // WPILib 2027's default /Tunables, so dashboard layouts keep their topics.
         Logger.setTunablePrefix("");
 
-        // Logs stay uncompressed (.wpilog, not AdvantageKit 2027's default .wpilogxz):
-        // readReplayMetadata and the team's log tools read .wpilog.
+        // Logs are compressed (.wpilogxz). Replay output isn't: replay runs as fast as it can,
+        // and compressing would slow it down.
         if (RobotBase.isSimulation()) {
             String replayPath = replayLogPath();
             if (replayPath != null) {
@@ -95,15 +112,44 @@ public final class MwLog {
                         new WPILOGWriter(LogFileUtil.addPathSuffix(replayPath, "_replay"))
                                 .withNoCompression());
             } else {
-                Logger.addDataReceiver(new WPILOGWriter().withNoCompression());
+                Logger.addDataReceiver(new WPILOGWriter());
                 Logger.addDataReceiver(new NT4Publisher());
             }
         } else {
-            Logger.addDataReceiver(new WPILOGWriter("/U/logs").withNoCompression());
+            robot_log_writer_ = new WPILOGWriter(); // the USB drive, /U/logs
+            Logger.addDataReceiver(robot_log_writer_);
             Logger.addDataReceiver(new NT4Publisher());
+            // Copies Phoenix's own .hoot logs (every CAN signal, full rate) into the robot log
+            Logger.setVendorLogDirectory(VENDOR_LOG_DIRECTORY);
         }
 
         Logger.start();
+
+        // After Logger.start, which creates the folder. Phoenix starts logging by itself.
+        if (RobotBase.isReal()) {
+            SignalLogger.setPath(VENDOR_LOG_DIRECTORY);
+        }
+    }
+
+    /**
+     * Logs the power distribution board's channel currents, voltage and faults. AdvantageKit 2027
+     * no longer finds the board by itself, so call this once, before {@link #init}.
+     *
+     * @param board the robot's REV PDH or CTRE PDP
+     */
+    public static void enablePowerDistributionLogging(PowerDistribution board) {
+        Logger.enablePowerDistributionLogging(board);
+    }
+
+    /**
+     * True while log data is being lost: no USB drive, a failed file, or a logger that can't keep
+     * up. AdvantageKit already shows a Driver Station alert; use this to drive an LED in the pit.
+     *
+     * @return true if this run's log is missing or incomplete
+     */
+    public static boolean hasLoggingFault() {
+        return Logger.getReceiverQueueFault()
+                || (robot_log_writer_ != null && robot_log_writer_.getFailedFault());
     }
 
     /** True when running a log replay (AKIT_LOG_PATH env var is set). */
@@ -129,13 +175,14 @@ public final class MwLog {
      */
     public static String readReplayMetadata(String key) {
         String path = replayLogPath();
-        if (path == null) {
-            return null;
-        }
+        return path == null ? null : readMetadata(path, key);
+    }
 
+    /** Reads one metadata value from a .wpilog or .wpilogxz file, or null if it isn't there. */
+    static String readMetadata(String path, String key) {
         String entry_name = "/RealMetadata/" + key;
         try {
-            DataLogReader reader = new DataLogReader(path);
+            DataLogReader reader = new DataLogReader(readLogStart(path));
             if (!reader.isValid()) {
                 return null;
             }
@@ -151,10 +198,32 @@ public final class MwLog {
                     return record.getString();
                 }
             }
+        } catch (NoSuchElementException e) {
+            return null; // the part that was read ends inside a record
         } catch (IOException e) {
             System.err.println("MwLog: failed to read replay metadata: " + e.getMessage());
         }
         return null;
+    }
+
+    /** The first part of a log file, decompressed. */
+    private static ByteBuffer readLogStart(String path) throws IOException {
+        try (InputStream file = new FileInputStream(path);
+                InputStream log = path.endsWith(".wpilogxz") ? new XZInputStream(file) : file) {
+            byte[] start = new byte[METADATA_SEARCH_BYTES];
+            int length = 0;
+            try {
+                // Small reads: one that reaches the cut below loses everything it had read
+                int read = log.read(start, 0, 4096);
+                while (read > 0) {
+                    length += read;
+                    read = log.read(start, length, Math.min(4096, start.length - length));
+                }
+            } catch (EOFException e) {
+                // Normal: switching the robot off cuts a compressed log short
+            }
+            return ByteBuffer.wrap(start, 0, length).slice();
+        }
     }
 
     /** Deterministic loop timestamp in seconds (sourced from the log during replay). */
