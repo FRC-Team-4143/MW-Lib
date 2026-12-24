@@ -8,14 +8,14 @@ import org.wpilib.framework.RobotBase;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.networktables.NetworkTableEntry;
 import org.wpilib.networktables.NetworkTableInstance;
-import org.wpilib.telemetry.Telemetry;
+import org.wpilib.tunable.Tunables;
 import org.wpilib.command2.Commands;
 
 /**
  * Resolves which physical robot the code is running on.
  *
  * <p>On a real robot the name comes from the persistent "RobotName" preference burned onto the
- * RoboRIO via the Test-mode "Config/Burn RobotName" dashboard button. In simulation the name
+ * robot controller via the utility-mode "Config/Burn RobotName" dashboard button. In simulation the name
  * defaults to "SimBot" and can be overridden with the ROBOT_NAME environment variable.
  */
 public class RobotIdentity {
@@ -72,12 +72,17 @@ public class RobotIdentity {
         robot_name_ = robot_name;
 
         robot_name_entry_.setString(robot_name);
-        // Burn Robot Name Command
-        Telemetry.log(
-                "Config/Burn RobotName",
-                Commands.runOnce(() -> burnRobotName())
-                        .onlyIf(RobotState::isUtility)
-                        .ignoringDisable(true));
+        publishBurnButton(this::burnRobotName);
+    }
+
+    /**
+     * Publishes the dashboard button that burns the robot name (utility mode only). A button must be
+     * a tunable: WPILib 2027 telemetry is read-only to dashboards.
+     */
+    static void publishBurnButton(Runnable burn) {
+        Tunables.publish(
+                "SmartDashboard/Config/Burn RobotName",
+                Commands.runOnce(burn).onlyIf(RobotState::isUtility).ignoringDisable(true));
     }
 
     // WPILib 2027 has no SmartDashboard class; this is the same topic it used, so dashboards that

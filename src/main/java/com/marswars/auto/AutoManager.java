@@ -87,7 +87,6 @@ public class AutoManager {
         // A flag, not work: the callback runs inside the logger's periodic, so keep it trivial.
         auto_chooser_.onChange((name, auto) -> pending_auto_update_ = true);
         Tunables.publish("SmartDashboard/Auto Chooser", auto_chooser_);
-        Telemetry.log("Selected Auto Path", auto_display);
     }
 
     /**
@@ -286,6 +285,8 @@ public class AutoManager {
     private void showPath(AutoRoutine auto) {
         if (auto == getSelectedAuto()) {
             auto_display.getObject("Auto Path").setPoses(auto.getPath());
+            // Telemetry is a snapshot, not a live view: log the field again after every change
+            Telemetry.log("Selected Auto Path", auto_display);
         }
     }
 }

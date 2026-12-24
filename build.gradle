@@ -159,6 +159,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation 'us.hebi.quickbuf:quickbuf-runtime:1.4'
+    // WPILib's tunables need it to publish a Command; GradleRIO gives it to robot projects
+    testImplementation 'io.avaje:avaje-jsonb:3.16'
 }
 
 // Native libraries (hal/wpiutil/wpimath/wpinet/ntcore) for tests that touch real WPILib native
