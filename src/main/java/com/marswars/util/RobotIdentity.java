@@ -1,12 +1,15 @@
 package com.marswars.util;
 
+import org.wpilib.driverstation.DriverStationErrors;
 import com.marswars.logging.MwLog;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.RobotState;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Commands;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.networktables.NetworkTableEntry;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.telemetry.Telemetry;
+import org.wpilib.command2.Commands;
 
 /**
  * Resolves which physical robot the code is running on.
@@ -40,19 +43,19 @@ public class RobotIdentity {
             if (env_name != null) {
                 robot_name = env_name;
                 if (log_name != null && !log_name.equals(env_name)) {
-                    DriverStation.reportWarning(
+                    DriverStationErrors.reportWarning(
                             "ROBOT_NAME=" + env_name + " overrides the replay log's robot: "
                                     + log_name,
                             false);
                 }
-                DriverStation.reportWarning(
+                DriverStationErrors.reportWarning(
                         "Simulation Environment Detected, Using Robot Name: " + robot_name, false);
             } else if (log_name != null) {
                 robot_name = log_name;
-                DriverStation.reportWarning(
+                DriverStationErrors.reportWarning(
                         "Replay Detected, Using Robot Name from log: " + robot_name, false);
             } else {
-                DriverStation.reportWarning(
+                DriverStationErrors.reportWarning(
                         "Simulation Environment Detected, Using Robot Name: " + robot_name, false);
             }
         } else if (MWPreferences.getInstance().hasPreference(robot_name_pref_name)) {
@@ -60,7 +63,7 @@ public class RobotIdentity {
                     MWPreferences.getInstance()
                             .getPreferenceString(robot_name_pref_name, robot_name);
         } else {
-            DriverStation.reportError(
+            DriverStationErrors.reportError(
                     "Failed to retrieve robot name on startup, using default: " + robot_name,
                     false);
         }
@@ -68,17 +71,24 @@ public class RobotIdentity {
         // record the final robot name
         robot_name_ = robot_name;
 
-        SmartDashboard.putString("Config/RobotName", robot_name);
+        robot_name_entry_.setString(robot_name);
         // Burn Robot Name Command
-        SmartDashboard.putData(
+        Telemetry.log(
                 "Config/Burn RobotName",
                 Commands.runOnce(() -> burnRobotName())
-                        .onlyIf(RobotState::isTest)
+                        .onlyIf(RobotState::isUtility)
                         .ignoringDisable(true));
     }
 
+    // WPILib 2027 has no SmartDashboard class; this is the same topic it used, so dashboards that
+    // edit SmartDashboard/Config/RobotName keep working.
+    private final NetworkTableEntry robot_name_entry_ =
+            NetworkTableInstance.getDefault()
+                    .getTable("SmartDashboard")
+                    .getEntry("Config/RobotName");
+
     public void burnRobotName() {
-        String robot_name = SmartDashboard.getString("Config/RobotName", "");
+        String robot_name = robot_name_entry_.getString("");
         if (!robot_name.isBlank()) {
             MWPreferences.getInstance().setPreference(robot_name_pref_name, robot_name);
             DataLogManager.log("Updated RobotName to " + robot_name + " - Restart Robot Code!!!!");
@@ -109,7 +119,7 @@ public class RobotIdentity {
         E robot = match(robot_name_, robots);
         if (robot == null) {
             robot = robots.getEnumConstants()[0];
-            DriverStation.reportError(
+            DriverStationErrors.reportError(
                     "Unknown robot name '" + robot_name_ + "', defaulting to " + robot.name(),
                     false);
         }

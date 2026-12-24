@@ -1,6 +1,6 @@
 package com.marswars.auto;
 
-import edu.wpi.first.wpilibj.DataLogManager;
+import org.wpilib.system.DataLogManager;
 
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;

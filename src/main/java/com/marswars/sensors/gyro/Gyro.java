@@ -1,11 +1,12 @@
 package com.marswars.sensors.gyro;
 
+import com.marswars.util.Alerts;
 import com.marswars.logging.MwLog;
-import edu.wpi.first.math.filter.Debouncer;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.RobotBase;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.framework.RobotBase;
 
 import com.marswars.subsystem.SubsystemIoBase;
 import org.littletonrobotics.junction.Logger;
@@ -36,7 +37,7 @@ public abstract class Gyro implements SubsystemIoBase {
         setLoggingPrefix(logging_prefix);
 
         gyroDisconnectedAlert =
-                new Alert("Disconnected gyro, using kinematics as fallback.", AlertType.kError);
+                Alerts.create("Disconnected gyro, using kinematics as fallback.", Level.HIGH);
     }
 
     private void setLoggingPrefix(String subsystem_name) {

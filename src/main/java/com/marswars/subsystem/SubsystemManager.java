@@ -1,11 +1,10 @@
 package com.marswars.subsystem;
 
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StringPublisher;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.Notifier;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StringPublisher;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.system.Notifier;
 
-import com.marswars.logging.BatteryLogger;
 import com.marswars.logging.MwLog;
 import com.marswars.regions.RegionPublisher;
 import com.marswars.util.RobotIdentity;
@@ -53,7 +52,7 @@ public abstract class SubsystemManager {
 
         robot_name_pub_.set(RobotIdentity.getInstance().getRobotName());
         if (start_logging) {
-            BatteryLogger.logBatteryData();
+            // BatteryLogger.logBatteryData();  // parked until Playing With Fusion ships a WPILib 2027 build
         }
 
         // Handle disabling subsystems
@@ -113,7 +112,7 @@ public abstract class SubsystemManager {
         }
         // Log battery data every loop
         if (start_logging_) {
-            BatteryLogger.logBatteryData();
+            // BatteryLogger.logBatteryData();  // parked until Playing With Fusion ships a WPILib 2027 build
         }
     }
 

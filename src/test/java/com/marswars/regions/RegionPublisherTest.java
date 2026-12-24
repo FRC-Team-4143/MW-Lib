@@ -2,10 +2,10 @@ package com.marswars.regions;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StructArraySubscriber;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StructArraySubscriber;
+import org.wpilib.driverstation.Alliance;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,7 +15,7 @@ public class RegionPublisherTest {
 
     @BeforeEach
     public void setUp() {
-        FieldRegionTest.setAlliance(Alliance.Blue);
+        FieldRegionTest.setAlliance(Alliance.BLUE);
         nt_ = NetworkTableInstance.create();
         RegionPublisher.useInstanceForTesting(nt_);
     }
@@ -55,7 +55,7 @@ public class RegionPublisherTest {
         RegionPublisher.periodic();
         assertEquals(0, flipsSub.readQueue().length, "nothing republished while the alliance holds");
 
-        FieldRegionTest.setAlliance(Alliance.Red);
+        FieldRegionTest.setAlliance(Alliance.RED);
         RegionPublisher.periodic();
         assertEquals(1, flipsSub.readQueue().length, "republished once on the change");
         assertEquals(0, fixedSub.readQueue().length, "fixed regions are never republished");
@@ -69,7 +69,7 @@ public class RegionPublisherTest {
         FieldRegion flips = FieldRegion.builder("EARLY", FieldRegionTest.ROTATIONAL).add(Shape.box(1, 1, 2, 2)).build();
         StructArraySubscriber<Translation2d> sub = subscribe("Regions/EARLY");
         RegionPublisher.register(flips);
-        FieldRegionTest.setAlliance(Alliance.Red);
+        FieldRegionTest.setAlliance(Alliance.RED);
         RegionPublisher.periodic();
         assertEquals(FieldRegionTest.L - 1, sub.get()[0].getX(), 1e-12);
     }

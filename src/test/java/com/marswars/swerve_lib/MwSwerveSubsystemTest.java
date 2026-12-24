@@ -6,11 +6,11 @@ import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import com.marswars.auto.ChoreoTrajectory;
 import com.marswars.swerve_lib.module.ModuleType;
-import edu.wpi.first.hal.HAL;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.wpilibj.simulation.SimHooks;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.simulation.SimHooks;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
@@ -52,13 +52,13 @@ class MwSwerveSubsystemTest {
     }
   }
 
-  private static Pose2d pose = Pose2d.kZero;
+  private static Pose2d pose = Pose2d.ZERO;
   private static Optional<Rotation2d> pov = Optional.empty();
   private static TestSwerveSubsystem swerve;
 
   @BeforeAll
   static void setUp() {
-    assertTrue(HAL.initialize(500, 0));
+    assertTrue(HAL.initialize());
     SimHooks.pauseTiming();
     swerve = new TestSwerveSubsystem();
   }
@@ -70,7 +70,7 @@ class MwSwerveSubsystemTest {
 
   @BeforeEach
   void resetToIdle() {
-    pose = Pose2d.kZero;
+    pose = Pose2d.ZERO;
     pov = Optional.empty();
     tick(SwerveStates.IDLE);
   }
@@ -107,7 +107,7 @@ class MwSwerveSubsystemTest {
 
   @Test
   void holdingPovForcesCrawl() {
-    pov = Optional.of(Rotation2d.kCCW_Pi_2);
+    pov = Optional.of(Rotation2d.CCW_PI_2);
     tick(SwerveStates.FIELD_CENTRIC_ROTATION_LOCK);
     assertEquals(SwerveStates.CRAWL_FIELD_CENTRIC_ROTATION_LOCK, swerve.getSystemState());
 
@@ -118,12 +118,12 @@ class MwSwerveSubsystemTest {
 
   @Test
   void idleCommandsZeroSpeeds() {
-    swerve.setDesiredChassisSpeed(new edu.wpi.first.math.kinematics.ChassisSpeeds(1, 1, 1));
+    swerve.setDesiredChassisSpeed(new org.wpilib.math.kinematics.ChassisVelocities(1, 1, 1));
     tick(SwerveStates.IDLE);
     var speeds = swerve.getDesiredChassisSpeeds();
-    assertEquals(0.0, speeds.vxMetersPerSecond, 1e-9);
-    assertEquals(0.0, speeds.vyMetersPerSecond, 1e-9);
-    assertEquals(0.0, speeds.omegaRadiansPerSecond, 1e-9);
+    assertEquals(0.0, speeds.vx, 1e-9);
+    assertEquals(0.0, speeds.vy, 1e-9);
+    assertEquals(0.0, speeds.omega, 1e-9);
   }
 
   @Test
@@ -149,17 +149,17 @@ class MwSwerveSubsystemTest {
   @Test
   void tractorBeamDrivesTowardTarget() {
     // Default tractor beam gains are zero, so the output is the static-friction term alone
-    swerve.setDesiredTractorBeamPose(new Pose2d(0.0, 2.0, Rotation2d.kZero));
+    swerve.setDesiredTractorBeamPose(new Pose2d(0.0, 2.0, Rotation2d.ZERO));
     tick(SwerveStates.TRACTOR_BEAM);
     var speeds = swerve.getDesiredChassisSpeeds();
     TestSwerveConstants constants = new TestSwerveConstants();
     double expected =
         constants.TRACTOR_BEAM_STATIC_FRICTION_CONSTANT * constants.MAX_TRANSLATION_RATE;
-    assertEquals(0.0, speeds.vxMetersPerSecond, 1e-9);
-    assertEquals(expected, speeds.vyMetersPerSecond, 1e-9);
+    assertEquals(0.0, speeds.vx, 1e-9);
+    assertEquals(expected, speeds.vy, 1e-9);
     assertFalse(swerve.isAtTractorBeamSetpoint());
 
-    pose = new Pose2d(0.0, 2.0, Rotation2d.kZero);
+    pose = new Pose2d(0.0, 2.0, Rotation2d.ZERO);
     assertTrue(swerve.isAtTractorBeamSetpoint());
   }
 }

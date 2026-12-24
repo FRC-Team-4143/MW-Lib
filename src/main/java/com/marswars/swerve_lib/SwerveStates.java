@@ -10,7 +10,7 @@ public enum SwerveStates {
     CHOREO_PATH,
     /** Drive towards a target pose using feedback control. */
     TRACTOR_BEAM,
-    /** Drive using raw ChassisSpeeds including rotation. */
+    /** Drive using raw ChassisVelocities including rotation. */
     CHASSIS_SPEEDS,
     /** Slow precision movement relative to robot orientation using POV/D-pad. */
     CRAWL_ROBOT_CENTRIC,
@@ -22,7 +22,7 @@ public enum SwerveStates {
     FIELD_CENTRIC_ROTATION_LOCK,
     /** Follow a Choreo trajectory path with rotation locked to a target heading. */
     CHOREO_PATH_ROTATION_LOCK,
-    /** Drive using raw ChassisSpeeds with rotation locked to a target heading. */
+    /** Drive using raw ChassisVelocities with rotation locked to a target heading. */
     CHASSIS_SPEEDS_ROTATION_LOCK,
     /** Slow precision movement relative to robot with rotation locked to a target heading. */
     CRAWL_ROBOT_CENTRIC_ROTATION_LOCK,

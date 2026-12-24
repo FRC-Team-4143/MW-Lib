@@ -31,7 +31,7 @@ import com.marswars.bt.xml.BtXmlParser;
 import com.marswars.bt.xml.BtXmlWriter;
 import com.marswars.logging.MwLog;
 
-import edu.wpi.first.wpilibj2.command.Command;
+import org.wpilib.command2.Command;
 
 import java.nio.file.Path;
 import java.util.ArrayDeque;

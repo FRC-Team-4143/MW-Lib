@@ -1,15 +1,16 @@
 package com.marswars.logging;
 
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StringPublisher;
+import com.marswars.util.Alerts;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StringPublisher;
 import com.marswars.util.RobotIdentity;
-import edu.wpi.first.units.Unit;
-import edu.wpi.first.util.datalog.DataLogReader;
-import edu.wpi.first.util.datalog.DataLogRecord;
-import edu.wpi.first.util.struct.StructSerializable;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.RobotBase;
+import org.wpilib.units.Unit;
+import org.wpilib.datalog.DataLogReader;
+import org.wpilib.datalog.DataLogRecord;
+import org.wpilib.util.struct.StructSerializable;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.framework.RobotBase;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -63,7 +64,7 @@ public final class MwLog {
             NetworkTableInstance.getDefault().getStringTopic("/Metadata/MWLIB_VERSION").publish();
 
     private static final Alert dirty_alert_ =
-            new Alert("Dirty git directory, this can lead to unreproducible results", AlertType.kInfo);
+            Alerts.create("Dirty git directory, this can lead to unreproducible results", Level.LOW);
 
     // -------------------------------------------------------------------------
     // Lifecycle
@@ -214,12 +215,12 @@ public final class MwLog {
     public static void log(String key, String[] value)                  { Logger.recordOutput(key, value); }
     public static <E extends Enum<E>> void log(String key, E value)     { Logger.recordOutput(key, value); }
 
-    /** Logs any single WPI struct (Pose2d, Pose3d, ChassisSpeeds, Rotation2d, …). */
+    /** Logs any single WPI struct (Pose2d, Pose3d, ChassisVelocities, Rotation2d, …). */
     public static <T extends StructSerializable> void log(String key, T value) {
         Logger.recordOutput(key, value);
     }
 
-    /** Logs any WPI struct array (SwerveModuleState[], SwerveModulePosition[], Pose2d[], …). */
+    /** Logs any WPI struct array (SwerveModuleVelocity[], SwerveModulePosition[], Pose2d[], …). */
     public static <T extends StructSerializable> void log(String key, T[] value) {
         Logger.recordOutput(key, value);
     }

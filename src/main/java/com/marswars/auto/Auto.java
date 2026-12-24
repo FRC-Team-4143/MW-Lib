@@ -1,11 +1,12 @@
 package com.marswars.auto;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.SequentialCommandGroup;
+import com.marswars.util.Alerts;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.SequentialCommandGroup;
 
 import java.util.Map;
 import java.util.function.Supplier;
@@ -65,7 +66,7 @@ public class Auto extends SequentialCommandGroup implements AutoRoutine {
     /**
      * Gets the starting pose for the first loaded trajectory.
      *
-     * @return The first pose in the first trajectory, or {@link Pose2d#kZero} if none
+     * @return The first pose in the first trajectory, or {@link Pose2d#ZERO} if none
      */
     @Override
     public Pose2d getStartPose() {
@@ -121,9 +122,9 @@ public class Auto extends SequentialCommandGroup implements AutoRoutine {
         load_error_ = error;
         if (!error.isEmpty()) {
             DataLogManager.log("Auto " + getName() + ": " + error);
-            if (alert_ == null) {
-                alert_ = new Alert("", AlertType.kError);
-            }
+        }
+        if (!error.isEmpty() && alert_ == null) {
+            alert_ = Alerts.create("", Level.HIGH);
         }
         if (alert_ != null) {
             alert_.setText("Auto " + getName() + ": " + error);

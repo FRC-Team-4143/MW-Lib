@@ -1,25 +1,26 @@
 package com.marswars.swerve_lib;
 
+import org.wpilib.driverstation.RobotState;
 import com.ctre.phoenix6.configs.SlotConfigs;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
 import com.marswars.logging.MwLog;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.geometry.Twist2d;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
-import edu.wpi.first.util.sendable.Sendable;
-import edu.wpi.first.util.sendable.SendableBuilder;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.Trigger;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Twist2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.telemetry.Telemetry;
+import org.wpilib.telemetry.TelemetryLoggable;
+import org.wpilib.telemetry.TelemetryTable;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.system.RobotController;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.button.Trigger;
 
 import com.marswars.mechanisms.MechBase;
 import com.marswars.sensors.gyro.Gyro;
@@ -34,19 +35,19 @@ import com.marswars.util.TunablePid;
  */
 public class SwerveMech extends MechBase {
 
-    private SwerveModuleState[] current_module_states_ =
-            new SwerveModuleState[] {
-                new SwerveModuleState(),
-                new SwerveModuleState(),
-                new SwerveModuleState(),
-                new SwerveModuleState()
+    private SwerveModuleVelocity[] current_module_states_ =
+            new SwerveModuleVelocity[] {
+                new SwerveModuleVelocity(),
+                new SwerveModuleVelocity(),
+                new SwerveModuleVelocity(),
+                new SwerveModuleVelocity()
             };
-    private SwerveModuleState[] setpoint_module_states_ =
-            new SwerveModuleState[] {
-                new SwerveModuleState(),
-                new SwerveModuleState(),
-                new SwerveModuleState(),
-                new SwerveModuleState()
+    private SwerveModuleVelocity[] setpoint_module_states_ =
+            new SwerveModuleVelocity[] {
+                new SwerveModuleVelocity(),
+                new SwerveModuleVelocity(),
+                new SwerveModuleVelocity(),
+                new SwerveModuleVelocity()
             };
     private SwerveModulePosition[] module_positions_ =
             new SwerveModulePosition[] {
@@ -70,9 +71,9 @@ public class SwerveMech extends MechBase {
                 new SwerveModulePosition()
             };
 
-    private ChassisSpeeds current_chassis_speeds_ = new ChassisSpeeds();
-    private ChassisSpeeds setpoint_chassis_speeds_ = new ChassisSpeeds();
-    private Rotation2d yaw_ = Rotation2d.kZero;
+    private ChassisVelocities current_chassis_speeds_ = new ChassisVelocities();
+    private ChassisVelocities setpoint_chassis_speeds_ = new ChassisVelocities();
+    private Rotation2d yaw_ = Rotation2d.ZERO;
 
     private ChassisRequest current_request_ = new ChassisRequest.Idle();
     private ChassisRequestParameters current_request_parameters_ = new ChassisRequestParameters();
@@ -88,7 +89,6 @@ public class SwerveMech extends MechBase {
     private final SwerveDriveKinematics skid_kinematics_;
     private double skid_range_;
 
-    private final Trigger user_button_trigger_ = new Trigger(RobotController::getUserButton);
 
     /**
      * Creates a new swerve mechanism using the provided drivetrain configuration.
@@ -153,32 +153,32 @@ public class SwerveMech extends MechBase {
                 config.SKID_DETECTION_RANGE,
                 (newRange) -> skid_range_ = newRange);
 
-        user_button_trigger_.onTrue(Commands.startEnd(
-            () -> setNeutralMode(NeutralModeValue.Coast),
-            () -> setNeutralMode(NeutralModeValue.Brake)
-            ).withTimeout(30.0).ignoringDisable(true));
-
-        // Adds Custom Swerve Drive Sendable to SmartDashboard for easy debugging of module states and gyro angle
-        SmartDashboard.putData("Swerve Drive", new Sendable() {
-            @Override
-            public void initSendable(SendableBuilder builder) {
-                builder.setSmartDashboardType("SwerveDrive");
-
-                builder.addDoubleProperty("Front Left Angle", () -> modules_[0].getAngle().getRadians(), null);
-                builder.addDoubleProperty("Front Left Velocity", () -> modules_[0].getVelocityMetersPerSec(), null);
-
-                builder.addDoubleProperty("Front Right Angle", () -> modules_[1].getAngle().getRadians(), null);
-                builder.addDoubleProperty("Front Right Velocity", () -> modules_[1].getVelocityMetersPerSec(), null);
-                builder.addDoubleProperty("Back Left Angle", () -> modules_[2].getAngle().getRadians(), null);
-                builder.addDoubleProperty("Back Left Velocity", () -> modules_[2].getVelocityMetersPerSec(), null);
-
-                builder.addDoubleProperty("Back Right Angle", () -> modules_[3].getAngle().getRadians(), null);
-                builder.addDoubleProperty("Back Right Velocity", () -> modules_[3].getVelocityMetersPerSec(), null);
-
-                builder.addDoubleProperty("Robot Angle", () -> getGyroYaw().getRadians(), null);
-            }
-            });
     }
+
+    /**
+     * The dashboard "SwerveDrive" widget: module angles and velocities plus the gyro angle. WPILib
+     * 2027 has no Sendable, so this is logged through Telemetry every loop instead.
+     */
+    private final TelemetryLoggable swerve_widget_ =
+            new TelemetryLoggable() {
+                private static final String[] NAMES = {
+                    "Front Left", "Front Right", "Back Left", "Back Right"
+                };
+
+                @Override
+                public void logTo(TelemetryTable table) {
+                    for (int i = 0; i < NAMES.length; i++) {
+                        table.log(NAMES[i] + " Angle", modules_[i].getAngle().getRadians());
+                        table.log(NAMES[i] + " Velocity", modules_[i].getVelocityMetersPerSec());
+                    }
+                    table.log("Robot Angle", getGyroYaw().getRadians());
+                }
+
+                @Override
+                public String getTelemetryType() {
+                    return "SwerveDrive";
+                }
+            };
 
     /** {@inheritDoc} */
     @Override
@@ -189,6 +189,7 @@ public class SwerveMech extends MechBase {
         }
         gyro_.readInputs(timestamp);
         gyro_.logData();
+        Telemetry.log("Swerve Drive", swerve_widget_);
 
         for (int i = 0; i < modules_.length; i++) {
             current_module_states_[i] = modules_[i].getCurrentState();
@@ -196,13 +197,13 @@ public class SwerveMech extends MechBase {
             module_positions_[i] = modules_[i].getPosition();
             module_deltas[i] =
                     new SwerveModulePosition(
-                            module_positions_[i].distanceMeters
-                                    - last_module_positions_[i].distanceMeters,
+                            module_positions_[i].distance
+                                    - last_module_positions_[i].distance,
                             module_positions_[i].angle);
             last_module_positions_[i] = module_positions_[i];
         }
-        current_chassis_speeds_ = kinematics_.toChassisSpeeds(current_module_states_);
-        setpoint_chassis_speeds_ = kinematics_.toChassisSpeeds(setpoint_module_states_);
+        current_chassis_speeds_ = kinematics_.toChassisVelocities(current_module_states_);
+        setpoint_chassis_speeds_ = kinematics_.toChassisVelocities(setpoint_module_states_);
 
         // Update gyro angle
         if (gyro_.isConnected()) {
@@ -226,7 +227,7 @@ public class SwerveMech extends MechBase {
     /** {@inheritDoc} */
     public void writeOutputs(double timestamp) {
         // Stop moving when disabled
-        if (DriverStation.isDisabled()) {
+        if (RobotState.isDisabled()) {
             for (var module : modules_) {
                 module.stop();
             }
@@ -250,8 +251,8 @@ public class SwerveMech extends MechBase {
         MwLog.log(getLoggingKey() + "ModulePositions", module_positions_);
         MwLog.log(getLoggingKey() + "ModuleDeltas", module_deltas);
         MwLog.log(getLoggingKey() + "LastModulePositions", last_module_positions_);
-        MwLog.log(getLoggingKey() + "ChassisSpeeds/Current", current_chassis_speeds_);
-        MwLog.log(getLoggingKey() + "ChassisSpeeds/Setpoint", setpoint_chassis_speeds_);
+        MwLog.log(getLoggingKey() + "ChassisVelocities/Current", current_chassis_speeds_);
+        MwLog.log(getLoggingKey() + "ChassisVelocities/Setpoint", setpoint_chassis_speeds_);
         MwLog.log(getLoggingKey() + "ChassisYaw", yaw_);
         MwLog.log(getLoggingKey() + "ChassisRotation", getGyroRotation());
         MwLog.log(getLoggingKey() + "isSkidding", isSkidding());
@@ -336,27 +337,27 @@ public class SwerveMech extends MechBase {
     /**
      * Returns the measured chassis speeds of the robot.
      *
-     * @return ChassisSpeeds object representing the robot's chassis speeds
+     * @return ChassisVelocities object representing the robot's chassis speeds
      */
-    public ChassisSpeeds getCurrentChassisSpeeds() {
+    public ChassisVelocities getCurrentChassisSpeeds() {
         return current_chassis_speeds_;
     }
 
     /**
      * Returns the setpoint chassis speeds of the robot.
      *
-     * @return ChassisSpeeds object representing the robot's setpoint chassis speeds
+     * @return ChassisVelocities object representing the robot's setpoint chassis speeds
      */
-    public ChassisSpeeds getSetpointChassisSpeeds() {
+    public ChassisVelocities getSetpointChassisSpeeds() {
         return setpoint_chassis_speeds_;
     }
 
     /**
      * Returns the module states of the swerve drive.
      *
-     * @return SwerveModuleState[] array of module states
+     * @return SwerveModuleVelocity[] array of module states
      */
-    public SwerveModuleState[] getCurrentModuleStates() {
+    public SwerveModuleVelocity[] getCurrentModuleStates() {
         return current_module_states_;
     }
 
@@ -369,18 +370,18 @@ public class SwerveMech extends MechBase {
      * @return true if the drivetrain is skidding, false otherwise
      */
     public boolean isSkidding() {
-        SwerveModuleState[] current = current_module_states_;
-        SwerveModuleState[] rotational =
-                skid_kinematics_.toSwerveModuleStates(
-                        new ChassisSpeeds(0, 0, current_chassis_speeds_.omegaRadiansPerSecond));
+        SwerveModuleVelocity[] current = current_module_states_;
+        SwerveModuleVelocity[] rotational =
+                skid_kinematics_.toSwerveModuleVelocities(
+                        new ChassisVelocities(0, 0, current_chassis_speeds_.omega));
 
         double min = Double.MAX_VALUE;
         double max = -Double.MAX_VALUE;
         for (int i = 0; i < current.length; i++) {
             Translation2d measured =
-                    new Translation2d(current[i].speedMetersPerSecond, current[i].angle);
+                    new Translation2d(current[i].velocity, current[i].angle);
             Translation2d rot =
-                    new Translation2d(rotational[i].speedMetersPerSecond, rotational[i].angle);
+                    new Translation2d(rotational[i].velocity, rotational[i].angle);
             double norm = measured.minus(rot).getNorm();
             min = Math.min(min, norm);
             max = Math.max(max, norm);
@@ -389,8 +390,8 @@ public class SwerveMech extends MechBase {
         double range = max - min;
         double desired_norm =
                 Math.hypot(
-                        setpoint_chassis_speeds_.vxMetersPerSecond,
-                        setpoint_chassis_speeds_.vyMetersPerSecond);
+                        setpoint_chassis_speeds_.vx,
+                        setpoint_chassis_speeds_.vy);
         double real_skid_range = desired_norm < 0.1 ? skid_range_ : skid_range_ * desired_norm;
 
         return range > real_skid_range;
@@ -399,9 +400,9 @@ public class SwerveMech extends MechBase {
     /**
      * Returns the setpoint module states of the swerve drive.
      *
-     * @return SwerveModuleState[] array of setpoint module states
+     * @return SwerveModuleVelocity[] array of setpoint module states
      */
-    public SwerveModuleState[] getSetpointModuleStates() {
+    public SwerveModuleVelocity[] getSetpointModuleStates() {
         return setpoint_module_states_;
     }
 

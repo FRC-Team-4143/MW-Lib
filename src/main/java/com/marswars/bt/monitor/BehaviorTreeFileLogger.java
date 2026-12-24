@@ -1,13 +1,14 @@
 package com.marswars.bt.monitor;
 
+import org.wpilib.driverstation.DriverStationErrors;
 import com.marswars.bt.core.BehaviorTree;
 import com.marswars.bt.core.NodeStatus;
 import com.marswars.bt.core.TreeNode;
 import com.marswars.bt.xml.BtcppTreeXml;
 import com.marswars.logging.MwLog;
 
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotBase;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.framework.RobotBase;
 
 import java.io.BufferedOutputStream;
 import java.io.IOException;
@@ -63,7 +64,7 @@ public final class BehaviorTreeFileLogger {
 
     /** Where a file that can't be written is reported; replaceable for tests. */
     static java.util.function.Consumer<String> error_log_ =
-            s -> DriverStation.reportError(s, false);
+            s -> DriverStationErrors.reportError(s, false);
 
     private static final DateTimeFormatter FILE_TIME =
             DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS").withZone(ZoneId.systemDefault());

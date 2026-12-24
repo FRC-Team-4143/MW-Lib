@@ -2,10 +2,10 @@ package com.marswars.regions;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.driverstation.Alliance;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -28,7 +28,7 @@ public class FieldRegionTest {
 
     @BeforeEach
     public void blue() {
-        setAlliance(Alliance.Blue);
+        setAlliance(Alliance.BLUE);
     }
 
     @AfterEach
@@ -78,7 +78,7 @@ public class FieldRegionTest {
     public void rotationalBlueCorner() {
         FieldRegion region = corner(ROTATIONAL, true);
         assertTrue(region.contains(1.5, 1.5));
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertFalse(region.contains(1.5, 1.5));
         assertTrue(region.contains(L - 1.5, W - 1.5));
         assertFalse(region.contains(L - 1.5, 1.5), "rotational flips y too");
@@ -87,7 +87,7 @@ public class FieldRegionTest {
     @Test
     public void mirroredBlueCorner() {
         FieldRegion region = corner(MIRRORED, true);
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertTrue(region.contains(L - 1.5, 1.5));
         assertFalse(region.contains(L - 1.5, W - 1.5), "mirrored keeps y");
     }
@@ -101,7 +101,7 @@ public class FieldRegionTest {
         FieldRegion region = corner(ROTATIONAL_CENTER, true);
         assertTrue(region.contains(CX, CY));
         assertFalse(region.contains(1.5, 1.5), "a blue-corner pose means somewhere else");
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertTrue(region.contains(-CX, -CY), "rotational: both signs flip");
         assertFalse(region.contains(CX, CY));
         assertFalse(region.contains(-CX, CY));
@@ -110,7 +110,7 @@ public class FieldRegionTest {
     @Test
     public void mirroredCenterOrigin() {
         FieldRegion region = corner(MIRRORED_CENTER, true);
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertTrue(region.contains(-CX, CY), "mirrored: only x flips");
         assertFalse(region.contains(-CX, -CY));
     }
@@ -120,7 +120,7 @@ public class FieldRegionTest {
         // The same shapes give the same answers for the same physical point in either system.
         FieldRegion corner = FieldRegion.builder("A", ROTATIONAL).add(Shape.rect(3, 2, 2, 1, 20)).build();
         FieldRegion center = FieldRegion.builder("A", ROTATIONAL_CENTER).add(Shape.rect(3, 2, 2, 1, 20)).build();
-        for (Alliance alliance : new Alliance[] {Alliance.Blue, Alliance.Red}) {
+        for (Alliance alliance : new Alliance[] {Alliance.BLUE, Alliance.RED}) {
             setAlliance(alliance);
             for (double x = 0; x <= L; x += 0.37) {
                 for (double y = 0; y <= W; y += 0.29) {
@@ -139,7 +139,7 @@ public class FieldRegionTest {
         Translation2d first = region.outlines().get(0)[0];
         assertEquals(L / 2 - 1, first.getX(), 1e-12);
         assertEquals(W / 2 - 1, first.getY(), 1e-12);
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         Translation2d flipped = region.outlines().get(0)[0];
         assertEquals(-(L / 2 - 1), flipped.getX(), 1e-12);
         assertEquals(-(W / 2 - 1), flipped.getY(), 1e-12);
@@ -148,7 +148,7 @@ public class FieldRegionTest {
     @Test
     public void fixedRegionsNeverMove() {
         FieldRegion region = corner(ROTATIONAL, false);
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertTrue(region.contains(1.5, 1.5));
         assertFalse(region.contains(L - 1.5, W - 1.5));
     }
@@ -156,20 +156,20 @@ public class FieldRegionTest {
     @Test
     public void sameRegionObjectFollowsAllianceChanges() {
         FieldRegion region = corner(ROTATIONAL, true);
-        Pose2d pose = new Pose2d(L - 1.5, W - 1.5, Rotation2d.kZero);
+        Pose2d pose = new Pose2d(L - 1.5, W - 1.5, Rotation2d.ZERO);
         assertFalse(region.contains(pose));
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertTrue(region.contains(pose));
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         assertTrue(region.contains(pose), "setting the same alliance twice doesn't toggle");
-        setAlliance(Alliance.Blue);
+        setAlliance(Alliance.BLUE);
         assertFalse(region.contains(pose));
     }
 
     @Test
     public void poseTranslationAndXyAgree() {
         FieldRegion region = corner(ROTATIONAL, true);
-        assertTrue(region.contains(new Pose2d(1.5, 1.5, Rotation2d.kCW_90deg)));
+        assertTrue(region.contains(new Pose2d(1.5, 1.5, Rotation2d.CW_90DEG)));
         assertTrue(region.contains(new Translation2d(1.5, 1.5)));
         assertTrue(region.containsAsDrawn(1.5, 1.5));
     }
@@ -183,7 +183,7 @@ public class FieldRegionTest {
                         .build();
         List<Translation2d[]> blue = region.outlines();
         assertEquals(2, blue.size(), "one shape, one hole");
-        setAlliance(Alliance.Red);
+        setAlliance(Alliance.RED);
         List<Translation2d[]> red = region.outlines();
         for (int i = 0; i < blue.get(0).length; i++) {
             Translation2d b = blue.get(0)[i];

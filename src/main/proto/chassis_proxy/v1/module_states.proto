@@ -9,12 +9,12 @@ import "chassis_proxy/v1/core.proto";
 option java_package = "com.marswars.proxy_server.proto";
 option java_outer_classname = "ModuleStatesProto";
 
-message SwerveModuleState {
+message SwerveModuleVelocity {
   double speed_mps = 1;
   double angle_rad = 2;
 }
 
 message ModuleStates {
   Timestamp stamp = 1;
-  repeated SwerveModuleState modules = 2;
+  repeated SwerveModuleVelocity modules = 2;
 }

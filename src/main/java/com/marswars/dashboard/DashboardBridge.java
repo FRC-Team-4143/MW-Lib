@@ -1,15 +1,15 @@
 package com.marswars.dashboard;
 
-import edu.wpi.first.net.WebServer;
-import edu.wpi.first.networktables.BooleanPublisher;
-import edu.wpi.first.networktables.BooleanSubscriber;
-import edu.wpi.first.networktables.IntegerPublisher;
-import edu.wpi.first.networktables.IntegerSubscriber;
-import edu.wpi.first.networktables.NetworkTable;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.PubSubOption;
-import edu.wpi.first.networktables.StructArrayPublisher;
-import edu.wpi.first.wpilibj.Filesystem;
+import org.wpilib.net.WebServer;
+import org.wpilib.networktables.BooleanPublisher;
+import org.wpilib.networktables.BooleanSubscriber;
+import org.wpilib.networktables.IntegerPublisher;
+import org.wpilib.networktables.IntegerSubscriber;
+import org.wpilib.networktables.NetworkTable;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.PubSubOption;
+import org.wpilib.networktables.StructArrayPublisher;
+import org.wpilib.system.Filesystem;
 import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -106,13 +106,13 @@ public class DashboardBridge {
                                     channel,
                                     to_robot
                                             .getIntegerTopic(channel.name())
-                                            .subscribe(0, PubSubOption.keepDuplicates(true)));
+                                            .subscribe(0, PubSubOption.KEEP_DUPLICATES));
                     case BOOLEAN ->
                             bool_subscribers_.put(
                                     channel,
                                     to_robot
                                             .getBooleanTopic(channel.name())
-                                            .subscribe(false, PubSubOption.keepDuplicates(true)));
+                                            .subscribe(false, PubSubOption.KEEP_DUPLICATES));
                 }
             }
 
@@ -122,7 +122,7 @@ public class DashboardBridge {
                             channel,
                             to_dashboard
                                     .getIntegerTopic(channel.name())
-                                    .publish(PubSubOption.keepDuplicates(true)));
+                                    .publish(PubSubOption.KEEP_DUPLICATES));
                     current_int_values_.put(channel, 0);
                 }
                 case BOOLEAN -> {
@@ -130,7 +130,7 @@ public class DashboardBridge {
                             channel,
                             to_dashboard
                                     .getBooleanTopic(channel.name())
-                                    .publish(PubSubOption.keepDuplicates(true)));
+                                    .publish(PubSubOption.KEEP_DUPLICATES));
                     current_bool_values_.put(channel, false);
                 }
             }

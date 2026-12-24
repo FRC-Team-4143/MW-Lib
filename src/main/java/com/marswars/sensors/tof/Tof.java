@@ -3,7 +3,7 @@ package com.marswars.sensors.tof;
 import com.marswars.subsystem.SubsystemIoBase;
 
 import com.marswars.logging.MwLog;
-import edu.wpi.first.wpilibj.RobotBase;
+import org.wpilib.framework.RobotBase;
 import org.littletonrobotics.junction.Logger;
 
 public abstract class Tof implements SubsystemIoBase{

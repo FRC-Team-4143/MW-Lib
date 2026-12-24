@@ -1,7 +1,7 @@
 package com.marswars.subsystem;
 
 import com.marswars.util.MWPreferences;
-import edu.wpi.first.wpilibj.DataLogManager;
+import org.wpilib.system.DataLogManager;
 
 public class MwConstants {
     private final String system_name;

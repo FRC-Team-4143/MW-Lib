@@ -1,12 +1,13 @@
 package com.marswars.mechanisms;
 
-import static edu.wpi.first.units.Units.Amps;
-import static edu.wpi.first.units.Units.Celsius;
-import static edu.wpi.first.units.Units.Percent;
-import static edu.wpi.first.units.Units.Radians;
-import static edu.wpi.first.units.Units.RadiansPerSecond;
-import static edu.wpi.first.units.Units.Rotations;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
+import com.marswars.util.Alerts;
+import static org.wpilib.units.Units.Amps;
+import static org.wpilib.units.Units.Celsius;
+import static org.wpilib.units.Units.Percent;
+import static org.wpilib.units.Units.Radians;
+import static org.wpilib.units.Units.RadiansPerSecond;
+import static org.wpilib.units.Units.Rotations;
+import static org.wpilib.units.Units.RotationsPerSecond;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
@@ -26,15 +27,15 @@ import com.ctre.phoenix6.hardware.traits.CommonTalon;
 
 import com.marswars.logging.MwLog;
 import org.littletonrobotics.junction.Logger;
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.filter.Debouncer;
-import edu.wpi.first.math.filter.LinearFilter;
-import edu.wpi.first.math.system.plant.DCMotor;
-import edu.wpi.first.math.system.plant.LinearSystemId;
-import edu.wpi.first.math.util.Units;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.simulation.DCMotorSim;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.filter.LinearFilter;
+import org.wpilib.math.system.DCMotor;
+import com.marswars.util.SimModels;
+import org.wpilib.math.util.Units;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.simulation.DCMotorSim;
 
 import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.util.TunablePid;
@@ -181,12 +182,10 @@ public class RollerMech extends MechBase {
         motor_temp_alerts_ = new Alert[motors_.length];
         motor_conn_debouncers_ = new Debouncer[motors_.length];
         for (int i = 0; i < motors_.length; i++) {
-            motor_disconnected_alerts_[i] = new Alert(
-                    "Disconnected motor " + i + " in " + getLoggingKey(),
-                    AlertType.kError);
-            motor_temp_alerts_[i] = new Alert(
-                    "High temperature on motor " + i + " in " + getLoggingKey(),
-                    AlertType.kWarning);
+            motor_disconnected_alerts_[i] = Alerts.create("Disconnected motor " + i + " in " + getLoggingKey(),
+                    Level.HIGH);
+            motor_temp_alerts_[i] = Alerts.create("High temperature on motor " + i + " in " + getLoggingKey(),
+                    Level.MEDIUM);
             motor_conn_debouncers_[i] = new Debouncer(0.5);
         }
 
@@ -210,7 +209,7 @@ public class RollerMech extends MechBase {
 
         roller_sim_ =
                 new DCMotorSim(
-                        LinearSystemId.createDCMotorSystem(
+                        SimModels.dcMotorSystem(
                                 motor_type_, roller_inertia_, gear_ratio_),
                         motor_type_);
 
@@ -291,15 +290,15 @@ public class RollerMech extends MechBase {
                 }
 
                 double motor_load_torque = sim_load_torque_nm_ * gear_ratio_;
-                double load_current = motor_load_torque / motor_type_.KtNMPerAmp;
-                double effective_voltage = controller_voltage - (load_current * motor_type_.rOhms);
+                double load_current = motor_load_torque / motor_type_.Kt;
+                double effective_voltage = controller_voltage - (load_current * motor_type_.R);
 
                 roller_sim_.setInput(effective_voltage);
                 roller_sim_.update(0.020);
                 sim_load_torque_nm_ = 0.0;
 
-                double mechanismPositionRad = roller_sim_.getAngularPositionRad();
-                double mechanismVelocityRadPerSec = roller_sim_.getAngularVelocityRadPerSec();
+                double mechanismPositionRad = roller_sim_.getAngularPosition();
+                double mechanismVelocityRadPerSec = roller_sim_.getAngularVelocity();
                 double motorPosition = Radians.of(mechanismPositionRad * gear_ratio_).in(Rotations);
                 double motorVelocity = RadiansPerSecond.of(mechanismVelocityRadPerSec * gear_ratio_).in(RotationsPerSecond);
 

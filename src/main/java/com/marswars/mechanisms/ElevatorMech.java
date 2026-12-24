@@ -1,12 +1,13 @@
 package com.marswars.mechanisms;
 
-import static edu.wpi.first.units.Units.Amps;
-import static edu.wpi.first.units.Units.Celsius;
-import static edu.wpi.first.units.Units.Meters;
-import static edu.wpi.first.units.Units.MetersPerSecond;
-import static edu.wpi.first.units.Units.Percent;
-import static edu.wpi.first.units.Units.Rotations;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
+import com.marswars.util.Alerts;
+import static org.wpilib.units.Units.Amps;
+import static org.wpilib.units.Units.Celsius;
+import static org.wpilib.units.Units.Meters;
+import static org.wpilib.units.Units.MetersPerSecond;
+import static org.wpilib.units.Units.Percent;
+import static org.wpilib.units.Units.Rotations;
+import static org.wpilib.units.Units.RotationsPerSecond;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
@@ -24,16 +25,16 @@ import com.ctre.phoenix6.hardware.TalonFXS;
 import com.ctre.phoenix6.hardware.traits.CommonTalon;
 import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.marswars.logging.MwLog;
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.filter.Debouncer;
-import edu.wpi.first.math.filter.LinearFilter;
-import edu.wpi.first.math.system.plant.DCMotor;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.simulation.ElevatorSim;
-import edu.wpi.first.wpilibj.smartdashboard.Mechanism2d;
-import edu.wpi.first.wpilibj.smartdashboard.MechanismLigament2d;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.filter.LinearFilter;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.simulation.ElevatorSim;
+import org.wpilib.smartdashboard.Mechanism2d;
+import org.wpilib.smartdashboard.MechanismLigament2d;
+import org.wpilib.telemetry.Telemetry;
 
 import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.util.TunablePid;
@@ -316,12 +317,10 @@ public class ElevatorMech extends MechBase {
         motor_temp_alerts_ = new Alert[motors_.length];
         motor_conn_debouncers_ = new Debouncer[motors_.length];
         for (int i = 0; i < motors_.length; i++) {
-            motor_disconnected_alerts_[i] = new Alert(
-                    "Disconnected motor " + i + " in " + getLoggingKey(),
-                    AlertType.kError);
-            motor_temp_alerts_[i] = new Alert(
-                    "High temperature on motor " + i + " in " + getLoggingKey(),
-                    AlertType.kWarning);
+            motor_disconnected_alerts_[i] = Alerts.create("Disconnected motor " + i + " in " + getLoggingKey(),
+                    Level.HIGH);
+            motor_temp_alerts_[i] = Alerts.create("High temperature on motor " + i + " in " + getLoggingKey(),
+                    Level.MEDIUM);
             motor_conn_debouncers_[i] = new Debouncer(0.5);
         }
 
@@ -357,7 +356,7 @@ public class ElevatorMech extends MechBase {
                         );
         mech2d_ = new Mechanism2d(0.5 ,max_extension + 0.5);
         elevator_ligament_ = mech2d_.getRoot("Base", 0.25, 0).append(new MechanismLigament2d("Elevator", 0, 90));
-        SmartDashboard.putData(getLoggingKey() + "mech2d", mech2d_);
+        Telemetry.log(getLoggingKey() + "mech2d", mech2d_);
 
         // Setup tunable PIDs
         SlotConfigs slot0Config;
@@ -433,11 +432,11 @@ public class ElevatorMech extends MechBase {
                 double motor_load_torque = sim_load_torque_nm_ * gear_ratio_;
 
                 // Calculate the current needed to produce this load torque
-                double load_current = motor_load_torque / motor_type_.KtNMPerAmp;
+                double load_current = motor_load_torque / motor_type_.Kt;
 
                 // The voltage actually seen by the motor after the load consumes some current
                 // is reduced by the voltage drop across the resistance due to load current
-                double effective_voltage = controller_voltage - (load_current * motor_type_.rOhms);
+                double effective_voltage = controller_voltage - (load_current * motor_type_.R);
 
                 // Apply the effective voltage to the simulation
                 elevator_sim_.setInput(effective_voltage);
@@ -452,9 +451,9 @@ public class ElevatorMech extends MechBase {
                 // Convert mechanism position to motor position
                 // position_to_rotations_ converts meters to mechanism rotations
                 // gear_ratio_ = motor/mechanism, so motor = mechanism * gear_ratio_
-                double mechanismRotations = elevator_sim_.getPositionMeters() * position_to_rotations_;
+                double mechanismRotations = elevator_sim_.getPosition() * position_to_rotations_;
                 double mechanismRotationsPerSec =
-                        elevator_sim_.getVelocityMetersPerSecond() * position_to_rotations_;
+                        elevator_sim_.getVelocity() * position_to_rotations_;
 
                 double motorPosition = mechanismRotations * gear_ratio_;
                 double motorVelocity = mechanismRotationsPerSec * gear_ratio_;

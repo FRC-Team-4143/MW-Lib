@@ -23,9 +23,9 @@ import com.marswars.swerve_lib.SwerveDriverInputs;
 import com.marswars.swerve_lib.SwerveStates;
 import com.marswars.swerve_lib.module.ModuleType;
 
-import edu.wpi.first.hal.HAL;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Translation2d;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -80,7 +80,7 @@ class SwerveNodesTest {
         FakeSwerve() {
             super(
                     new FakeConstants(),
-                    () -> Pose2d.kZero,
+                    () -> Pose2d.ZERO,
                     new SwerveDriverInputs(() -> 0.0, () -> 0.0, () -> 0.0, Optional::empty));
         }
 
@@ -141,7 +141,7 @@ class SwerveNodesTest {
 
     @BeforeAll
     static void makeSwerve() {
-        assertTrue(HAL.initialize(500, 0));
+        assertTrue(HAL.initialize());
         swerve = new FakeSwerve();
     }
 
@@ -172,7 +172,7 @@ class SwerveNodesTest {
 
     @AfterEach
     void restoreLog() {
-        FollowTrajectoryNode.message_log_ = edu.wpi.first.wpilibj.DataLogManager::log;
+        FollowTrajectoryNode.message_log_ = org.wpilib.system.DataLogManager::log;
     }
 
     /** A tree with the trajectory resolver a BehaviorTreeAuto would put on the root blackboard. */

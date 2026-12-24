@@ -2,7 +2,7 @@ package com.marswars.bt.monitor;
 
 import com.marswars.bt.core.BehaviorTree;
 import com.marswars.bt.core.NodeStatus;
-import edu.wpi.first.wpilibj2.command.Command;
+import org.wpilib.command2.Command;
 import java.util.function.Supplier;
 
 /**

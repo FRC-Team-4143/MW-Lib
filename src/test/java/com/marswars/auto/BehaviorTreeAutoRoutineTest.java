@@ -11,7 +11,7 @@ import com.marswars.bt.core.ParameterStore;
 import com.marswars.bt.core.PortInfo;
 import com.marswars.bt.core.StatefulActionNode;
 
-import edu.wpi.first.wpilibj2.command.Commands;
+import org.wpilib.command2.Commands;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,7 +85,7 @@ class BehaviorTreeAutoRoutineTest {
 
     @AfterEach
     void restore() {
-        BehaviorTreeAuto.message_log_ = edu.wpi.first.wpilibj.DataLogManager::log;
+        BehaviorTreeAuto.message_log_ = org.wpilib.system.DataLogManager::log;
         AutoTrajectories.loader_ = name -> choreo.Choreo.loadTrajectory(name).map(t -> t);
     }
 

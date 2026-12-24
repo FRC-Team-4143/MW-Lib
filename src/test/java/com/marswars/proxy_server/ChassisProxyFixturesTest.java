@@ -152,7 +152,7 @@ public class ChassisProxyFixturesTest {
         msg.getMutableStamp().setSec(513).setNanosec(20000000);
         double[][] modules = {{1.0, 0.0}, {1.5, 0.5}, {-2.0, -0.5}, {0.25, 3.0}};
         for (double[] module : modules) {
-            ModuleStatesProto.SwerveModuleState state = ModuleStatesProto.SwerveModuleState.newInstance().setSpeedMps(module[0]);
+            ModuleStatesProto.SwerveModuleVelocity state = ModuleStatesProto.SwerveModuleVelocity.newInstance().setSpeedMps(module[0]);
             if (module[1] != 0.0) {
                 state.setAngleRad(module[1]);
             }
@@ -162,7 +162,7 @@ public class ChassisProxyFixturesTest {
 
         StatesPacket.ModuleStatesData data = StatesPacket.fromProto(decoded.getModuleStates());
         assertEquals(4, data.moduleStates.length);
-        assertEquals(-2.0, data.moduleStates[2].speedMetersPerSecond);
+        assertEquals(-2.0, data.moduleStates[2].velocity);
         assertEquals(-0.5, data.moduleStates[2].angle.getRadians(), 1e-12);
     }
 

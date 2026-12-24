@@ -1,5 +1,6 @@
 package com.marswars.auto;
 
+import com.marswars.util.Alerts;
 import com.marswars.bt.core.BehaviorTree;
 import com.marswars.bt.core.BehaviorTreeFactory;
 import com.marswars.bt.core.Blackboard;
@@ -14,10 +15,10 @@ import com.marswars.bt.monitor.BehaviorTreeRunner;
 import com.marswars.bt.monitor.NetworkParameterStore;
 import com.marswars.bt.xml.BtXmlParser;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.DataLogManager;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.system.DataLogManager;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -297,9 +298,9 @@ public class BehaviorTreeAuto implements AutoRoutine {
         monitor_.publishError(error_);
         if (!error_.isEmpty()) {
             message_log_.accept("[BehaviorTree] " + name_ + ": " + error_);
-            if (alert_ == null) {
-                alert_ = new Alert("", AlertType.kError);
-            }
+        }
+        if (!error_.isEmpty() && alert_ == null) {
+            alert_ = Alerts.create("", Level.HIGH);
         }
         if (alert_ != null) {
             alert_.setText("BT auto " + name_ + ": " + error_);

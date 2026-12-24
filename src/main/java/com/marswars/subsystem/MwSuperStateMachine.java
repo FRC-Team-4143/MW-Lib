@@ -2,7 +2,7 @@ package com.marswars.subsystem;
 
 import com.marswars.logging.MwLog;
 
-import edu.wpi.first.wpilibj2.command.button.Trigger;
+import org.wpilib.command2.button.Trigger;
 
 import java.util.List;
 

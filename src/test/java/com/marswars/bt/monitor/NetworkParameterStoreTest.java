@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.marswars.bt.core.PortInfo;
 import com.marswars.bt.core.PortType;
-import edu.wpi.first.networktables.NetworkTableInstance;
+import org.wpilib.networktables.NetworkTableInstance;
 import org.junit.jupiter.api.Test;
 
 class NetworkParameterStoreTest {

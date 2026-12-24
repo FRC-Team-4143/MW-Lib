@@ -51,7 +51,7 @@ public final class NetworkParameterStore implements ParameterStore {
     }
 
     private static void followDefault(String path, PortInfo port, String oldDef, String def) {
-        var entry = edu.wpi.first.networktables.NetworkTableInstance.getDefault().getEntry(path);
+        var entry = org.wpilib.networktables.NetworkTableInstance.getDefault().getEntry(path);
         switch (port.type()) {
             case INT, DOUBLE -> {
                 if (entry.getDouble(Double.NaN) == number(port, oldDef)) {

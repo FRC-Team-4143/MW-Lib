@@ -17,8 +17,7 @@ jobs:
     strategy:
       matrix:
         java: 
-          - '17'
-          - '21'
+          - '25'
         
     steps:
       - name: Checkout code
@@ -52,7 +51,7 @@ jobs:
           
           
       - name: Upload build reports
-        if: always() && matrix.java == '17'
+        if: always() && matrix.java == '25'
         uses: actions/upload-artifact@v4
         with:
           name: build-reports-${{ matrix.java }}

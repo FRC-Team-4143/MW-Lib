@@ -4,7 +4,7 @@ import com.marswars.bt.core.BehaviorTree;
 import com.marswars.bt.core.NodeStatus;
 import com.marswars.bt.debug.BtLiveServer;
 
-import edu.wpi.first.wpilibj.DataLogManager;
+import org.wpilib.system.DataLogManager;
 
 import java.util.Objects;
 import java.util.function.Consumer;

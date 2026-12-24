@@ -3,7 +3,7 @@ package com.marswars.swerve_lib;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.marswars.swerve_lib.module.ModuleType;
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.junit.jupiter.api.Test;
 
 /** The robot-constants pattern: base fields, variants reassign them in their constructors. */

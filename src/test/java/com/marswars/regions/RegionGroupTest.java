@@ -2,7 +2,7 @@ package com.marswars.regions;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.driverstation.Alliance;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +18,7 @@ public class RegionGroupTest {
     @Test
     public void groupBuiltBeforeAnAllianceChangeIsStillRight() {
         // The old HOLD_REGIONS list kept blue's regions after flipRegions(). This can't happen now.
-        FieldRegionTest.setAlliance(Alliance.Blue);
+        FieldRegionTest.setAlliance(Alliance.BLUE);
         FieldRegion a = FieldRegion.builder("A", FieldRegionTest.ROTATIONAL).add(Shape.box(1, 1, 2, 2)).build();
         FieldRegion b = FieldRegion.builder("B", FieldRegionTest.ROTATIONAL).add(Shape.box(5, 5, 6, 6)).build();
         RegionGroup group = RegionGroup.of("HOLD", a, b);
@@ -26,7 +26,7 @@ public class RegionGroupTest {
         assertTrue(group.contains(5.5, 5.5));
         assertFalse(group.contains(3, 3));
 
-        FieldRegionTest.setAlliance(Alliance.Red);
+        FieldRegionTest.setAlliance(Alliance.RED);
         assertFalse(group.contains(1.5, 1.5));
         assertTrue(group.contains(L - 1.5, W - 1.5));
         assertTrue(group.contains(L - 5.5, W - 5.5));

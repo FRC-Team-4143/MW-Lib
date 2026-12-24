@@ -2,10 +2,10 @@ package com.marswars.dashboard;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.networktables.IntegerPublisher;
-import edu.wpi.first.networktables.IntegerSubscriber;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.PubSubOption;
+import org.wpilib.networktables.IntegerPublisher;
+import org.wpilib.networktables.IntegerSubscriber;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.PubSubOption;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +57,7 @@ public class DashboardBridgeTest {
         IntegerPublisher dashboardSide =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
 
         dashboardSide.set(7);
         nt_.flushLocal();
@@ -73,7 +73,7 @@ public class DashboardBridgeTest {
         var dashboardSide =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getBooleanTopic(BIDI_BOOL.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
 
         dashboardSide.set(true);
         nt_.flushLocal();
@@ -89,7 +89,7 @@ public class DashboardBridgeTest {
         IntegerPublisher dashboardSide =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
 
         dashboardSide.set(3);
         nt_.flushLocal();
@@ -114,7 +114,7 @@ public class DashboardBridgeTest {
         IntegerSubscriber dashboardSide =
                 nt_.getTable(CONFIG.toDashboardTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .subscribe(-1, PubSubOption.keepDuplicates(true));
+                        .subscribe(-1, PubSubOption.KEEP_DUPLICATES);
 
         bridge.set(BIDI_INT, 5);
         nt_.flushLocal();
@@ -166,13 +166,13 @@ public class DashboardBridgeTest {
         IntegerSubscriber dashboardSide =
                 nt_.getTable(CONFIG.toDashboardTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .subscribe(-1, PubSubOption.keepDuplicates(true));
+                        .subscribe(-1, PubSubOption.KEEP_DUPLICATES);
 
         // 1. Simulate the dashboard publishing a value on ToRobot.
         IntegerPublisher fromDashboard =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
         fromDashboard.set(9);
         nt_.flushLocal();
 

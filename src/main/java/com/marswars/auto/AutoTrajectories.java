@@ -2,7 +2,7 @@ package com.marswars.auto;
 
 import choreo.trajectory.Trajectory;
 
-import edu.wpi.first.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose2d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -135,11 +135,11 @@ public final class AutoTrajectories {
         };
     }
 
-    /** First pose of the first loaded trajectory, or {@link Pose2d#kZero}. */
+    /** First pose of the first loaded trajectory, or {@link Pose2d#ZERO}. */
     public Pose2d startPose() {
         synchronized (map_) {
             if (map_.isEmpty() || map_.values().iterator().next() == null) {
-                return Pose2d.kZero;
+                return Pose2d.ZERO;
             }
             return map_.values().iterator().next().getPoses()[0];
         }

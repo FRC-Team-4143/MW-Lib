@@ -66,7 +66,7 @@ This library uses GitHub Actions for automated CI/CD:
 
 ### Continuous Integration
 - **CI builds** run on every push and pull request
-- **Tests** are executed against Java 17 and 21
+- **Tests** are executed against Java 25
 - **Build artifacts** are generated and uploaded
 
 ### Publishing Releases
@@ -79,7 +79,7 @@ Releases are cut from `develop` by the **Make Release** workflow; nothing is tag
    log), then creates the GitHub Release (notes from the commits) and publishes the Javadoc to
    `https://frc-team-4143.github.io/MW-Lib/`.
 
-JitPack reads `jitpack.yml` (JDK 17) and versions the build from the tag. Put breaking changes
+JitPack reads `jitpack.yml` (JDK 25) and versions the build from the tag. Put breaking changes
 (removed classes, renamed keys) in the PR description so they land in the release notes.
 
 ## Documentation
@@ -106,7 +106,7 @@ The team documentation site has the longer how-to pages: [Robot development](htt
 ## Dependencies
 
 This library depends on:
-- WPILib 2026+
+- WPILib 2027 (currently 2027.0.0-alpha-8), Java 25
 - Phoenix 6 (CTRE)
 - Jackson (JSON processing)
 - Various vendor libraries (Maplesim, Playing With Fusion, etc.)
