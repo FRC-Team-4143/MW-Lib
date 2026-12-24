@@ -35,7 +35,7 @@ public abstract class Tof implements SubsystemIoBase{
         IS_SIM = RobotBase.isSimulation();
         setLoggingPrefix(logging_prefix);
         if(IS_SIM){
-            MwLog.tunable(getLoggingKey() + "Range Override", 0.0, (val) -> inputs_.range = val);
+            MwLog.tunable(getLoggingKey() + "RangeOverride", 0.0, (val) -> inputs_.range = val);
         }
     }
 

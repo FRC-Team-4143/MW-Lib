@@ -18,14 +18,14 @@ on:
         type: boolean
         default: true
       prerelease:
-        description: 'Mark as pre-release (always on for branches other than develop-2027)'
+        description: 'Mark as pre-release (always on for branches other than develop)'
         required: false
         type: boolean
         default: false
 
 env:
   # Full releases come from this branch; any other branch can only cut a pre-release.
-  RELEASE_BRANCH: develop-2027
+  RELEASE_BRANCH: develop
 
 jobs:
   publish:
