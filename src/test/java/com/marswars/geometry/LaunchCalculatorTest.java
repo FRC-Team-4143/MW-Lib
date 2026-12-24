@@ -7,7 +7,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,14 +31,14 @@ class LaunchCalculatorTest {
         calculator.setPhaseDelay(0.03);
         
         // Add sample data points for hood angle (distance -> angle)
-        calculator.addHoodAnglePoint(1.5, Units.degreesToRadians(20.0));
-        calculator.addHoodAnglePoint(2.0, Units.degreesToRadians(24.0));
-        calculator.addHoodAnglePoint(2.5, Units.degreesToRadians(27.0));
-        calculator.addHoodAnglePoint(3.0, Units.degreesToRadians(29.0));
-        calculator.addHoodAnglePoint(3.5, Units.degreesToRadians(31.0));
-        calculator.addHoodAnglePoint(4.0, Units.degreesToRadians(32.0));
-        calculator.addHoodAnglePoint(5.0, Units.degreesToRadians(35.0));
-        calculator.addHoodAnglePoint(5.5, Units.degreesToRadians(37.0));
+        calculator.addHoodAnglePoint(1.5, UnitConversions.degreesToRadians(20.0));
+        calculator.addHoodAnglePoint(2.0, UnitConversions.degreesToRadians(24.0));
+        calculator.addHoodAnglePoint(2.5, UnitConversions.degreesToRadians(27.0));
+        calculator.addHoodAnglePoint(3.0, UnitConversions.degreesToRadians(29.0));
+        calculator.addHoodAnglePoint(3.5, UnitConversions.degreesToRadians(31.0));
+        calculator.addHoodAnglePoint(4.0, UnitConversions.degreesToRadians(32.0));
+        calculator.addHoodAnglePoint(5.0, UnitConversions.degreesToRadians(35.0));
+        calculator.addHoodAnglePoint(5.5, UnitConversions.degreesToRadians(37.0));
         
         // Add sample data points for flywheel speed (distance -> speed in rad/s)
         calculator.addFlywheelSpeedPoint(1.5, 200.0);
@@ -85,8 +85,8 @@ class LaunchCalculatorTest {
         assertEquals(3.3, params.distance, 0.1, "Distance should account for launcher offset");
         
         // Hood angle should be interpolated for ~3.3m
-        assertTrue(params.hood_angle > Units.degreesToRadians(29.0) 
-            && params.hood_angle < Units.degreesToRadians(32.0),
+        assertTrue(params.hood_angle > UnitConversions.degreesToRadians(29.0) 
+            && params.hood_angle < UnitConversions.degreesToRadians(32.0),
             "Hood angle should be between 29 and 32 degrees");
         
         // Flywheel speed should be interpolated for ~3.3m
@@ -240,7 +240,7 @@ class LaunchCalculatorTest {
         assertNotNull(calc, "Builder should create calculator");
         
         // Add some data
-        calc.addHoodAnglePoint(2.0, Units.degreesToRadians(25.0));
+        calc.addHoodAnglePoint(2.0, UnitConversions.degreesToRadians(25.0));
         calc.addFlywheelSpeedPoint(2.0, 225.0);
         calc.addTimeOfFlightPoint(2.0, 1.0);
         
@@ -275,11 +275,11 @@ class LaunchCalculatorTest {
         );
         
         // Hood angle should be interpolated around 2.5m point (27°)
-        double expectedMinAngle = Units.degreesToRadians(25.0);
-        double expectedMaxAngle = Units.degreesToRadians(29.0);
+        double expectedMinAngle = UnitConversions.degreesToRadians(25.0);
+        double expectedMaxAngle = UnitConversions.degreesToRadians(29.0);
         
         assertTrue(params.hood_angle >= expectedMinAngle && params.hood_angle <= expectedMaxAngle,
-            "Hood angle should be interpolated between defined points, got " + Units.radiansToDegrees(params.hood_angle) + " degrees");
+            "Hood angle should be interpolated between defined points, got " + UnitConversions.radiansToDegrees(params.hood_angle) + " degrees");
         
         // Flywheel speed should be interpolated around 2.5m point (230)
         assertTrue(params.flywheel_speed >= 220.0 && params.flywheel_speed <= 245.0,

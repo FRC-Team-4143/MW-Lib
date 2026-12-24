@@ -2,7 +2,7 @@
     "fileName": "MWLib.json",
     "name": "MWLib",
     "version": "${version}",
-    "wpilibYear": "2027_alpha7",
+    "wpilibVersion": "2027.1-1",
     "uuid": "a7c8ef9f-6b4d-4e5a-8f9e-7c6b5a4d3e2f",
     "mavenUrls": [
         "https://jitpack.io"

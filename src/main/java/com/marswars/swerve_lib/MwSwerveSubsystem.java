@@ -31,7 +31,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveDriveKinematics;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.driverstation.DriverStation;
 import org.wpilib.system.Timer;
 import org.wpilib.command2.Command;
@@ -402,7 +402,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 desired_tractor_beam_pose_.getTranslation().minus(getFieldPose().getTranslation());
         double linear_distance = translation_to_desired_point.getNorm();
         double friction_constant = 0.0;
-        if (linear_distance >= Units.inchesToMeters(0.5)) {
+        if (linear_distance >= UnitConversions.inchesToMeters(0.5)) {
             friction_constant =
                     CONSTANTS.TRACTOR_BEAM_STATIC_FRICTION_CONSTANT
                             * CONSTANTS.MAX_TRANSLATION_RATE;
@@ -890,7 +890,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @return true if the robot is at the desired rotation, false otherwise
      */
     public boolean isAtDesiredRotation() {
-        return isAtDesiredRotation(Units.degreesToRadians(10.0));
+        return isAtDesiredRotation(UnitConversions.degreesToRadians(10.0));
     }
 
     /**

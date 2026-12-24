@@ -32,7 +32,7 @@ import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.filter.LinearFilter;
 import org.wpilib.math.system.DCMotor;
 import com.marswars.util.SimModels;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.util.Alert;
 import org.wpilib.util.Alert.Level;
 import org.wpilib.simulation.DCMotorSim;
@@ -415,7 +415,7 @@ public class RollerMech extends MechBase {
      * @param position_rad the position in radians
      */
     public void setCurrentPosition(double position_rad) {
-        motors_[0].setPosition(Units.radiansToRotations(position_rad));
+        motors_[0].setPosition(UnitConversions.radiansToRotations(position_rad));
     }
 
     /**
@@ -462,7 +462,7 @@ public class RollerMech extends MechBase {
     public void setTargetPosition(double position_rad) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.POSITION;
-        position_request_.Position = Units.radiansToRotations(position_rad);
+        position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         position_request_.FeedForward = 0.0; // Clear any feed forward
     }
 
@@ -476,7 +476,7 @@ public class RollerMech extends MechBase {
     public void setTargetPositionWithFF(double position_rad, double arbitrary_feedforward) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.POSITION;
-        position_request_.Position = Units.radiansToRotations(position_rad);
+        position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         position_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -488,7 +488,7 @@ public class RollerMech extends MechBase {
     public void setTargetPositionMotionProfile(double position_rad) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.MOTION_PROFILE_POSITION;
-        motion_magic_position_request_.Position = Units.radiansToRotations(position_rad);
+        motion_magic_position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         motion_magic_position_request_.FeedForward = 0.0; // Clear any feed forward
     }
 
@@ -502,7 +502,7 @@ public class RollerMech extends MechBase {
     public void setTargetPositionMotionProfileWithFF(double position_rad, double arbitrary_feedforward) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.MOTION_PROFILE_POSITION;
-        motion_magic_position_request_.Position = Units.radiansToRotations(position_rad);
+        motion_magic_position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         motion_magic_position_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -514,7 +514,7 @@ public class RollerMech extends MechBase {
     public void setTargetVelocity(double velocity_rad_per_sec) {
         control_mode_ = ControlMode.VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
     }
 
     /**
@@ -525,7 +525,7 @@ public class RollerMech extends MechBase {
     public void setTargetVelocityMotionProfile(double velocity_rad_per_sec) {
         control_mode_ = ControlMode.MOTION_PROFILE_VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        motion_magic_velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        motion_magic_velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
     }
 
     /**

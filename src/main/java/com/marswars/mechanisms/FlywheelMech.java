@@ -27,7 +27,7 @@ import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.filter.LinearFilter;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.system.Models;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.util.Alert;
 import org.wpilib.util.Alert.Level;
 import org.wpilib.simulation.FlywheelSim;
@@ -191,7 +191,7 @@ public class FlywheelMech extends MechBase {
         
         flywheel_sim_ =
                 new FlywheelSim(
-                        Models.flywheelFromPhysicalConstants(
+                        Models.angularVelocityFromPhysicalConstants(
                                 motor_type_, wheel_inertia_, gear_ratio_),
                         motor_type_);
 
@@ -416,7 +416,7 @@ public class FlywheelMech extends MechBase {
     public void setTargetVelocity(double velocity_rad_per_sec) {
         control_mode_ = ControlMode.VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
     }
 
     /**
@@ -429,7 +429,7 @@ public class FlywheelMech extends MechBase {
     public void setTargetVelocityWithFF(double velocity_rad_per_sec, double arbitrary_feedforward) {
         control_mode_ = ControlMode.VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
         velocity_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -441,7 +441,7 @@ public class FlywheelMech extends MechBase {
     public void setTargetVelocityMotionProfile(double velocity_rad_per_sec) {
         control_mode_ = ControlMode.MOTION_PROFILE_VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        motion_magic_velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        motion_magic_velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
     }
 
     /**

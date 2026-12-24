@@ -19,10 +19,11 @@ import java.util.Map;
 import java.util.function.DoubleConsumer;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.Logger;
-import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
+import org.wpilib.tunable.TunableDouble;
+import org.wpilib.tunable.Tunables;
 
 /**
  * Logging facade for MW-Lib. Wraps AdvantageKit's Logger with DogLog-compatible call signatures
@@ -38,9 +39,9 @@ public final class MwLog {
 
     private static boolean initialized_ = false;
 
-    // Tunable registry — LoggedNetworkNumber.periodic() is auto-driven by the Logger;
+    // Tunable registry — AdvantageKit logs and replays the values (its tunable backend);
     // we only need to detect value changes and invoke the consumer.
-    private record TunableEntry(LoggedNetworkNumber number, double[] last, DoubleConsumer consumer) {}
+    private record TunableEntry(TunableDouble number, double[] last, DoubleConsumer consumer) {}
     private static final List<TunableEntry> tunables_ = new ArrayList<>();
 
     // time()/timeEnd() registry
@@ -79,18 +80,25 @@ public final class MwLog {
         recordMwLibVersion();
         Logger.recordMetadata("RobotName", RobotIdentity.getInstance().getRobotName());
 
+        // Tunables publish at the path they are given (/Tuning/..., /SmartDashboard/...), not under
+        // WPILib 2027's default /Tunables, so dashboard layouts keep their topics.
+        Logger.setTunablePrefix("");
+
+        // Logs stay uncompressed (.wpilog, not AdvantageKit 2027's default .wpilogxz):
+        // readReplayMetadata and the team's log tools read .wpilog.
         if (RobotBase.isSimulation()) {
             String replayPath = replayLogPath();
             if (replayPath != null) {
                 Logger.setReplaySource(new WPILOGReader(replayPath));
                 Logger.addDataReceiver(
-                        new WPILOGWriter(LogFileUtil.addPathSuffix(replayPath, "_replay")));
+                        new WPILOGWriter(LogFileUtil.addPathSuffix(replayPath, "_replay"))
+                                .withNoCompression());
             } else {
-                Logger.addDataReceiver(new WPILOGWriter());
+                Logger.addDataReceiver(new WPILOGWriter().withNoCompression());
                 Logger.addDataReceiver(new NT4Publisher());
             }
         } else {
-            Logger.addDataReceiver(new WPILOGWriter("/U/logs"));
+            Logger.addDataReceiver(new WPILOGWriter("/U/logs").withNoCompression());
             Logger.addDataReceiver(new NT4Publisher());
         }
 
@@ -150,7 +158,7 @@ public final class MwLog {
 
     /** Deterministic loop timestamp in seconds (sourced from the log during replay). */
     public static double timestampSeconds() {
-        return Logger.getTimestamp() / 1e6;
+        return Logger.getTimestampNanos() / 1e9;
     }
 
     /**
@@ -177,7 +185,7 @@ public final class MwLog {
      * Tunable changes are captured in the log and replay identically.
      */
     public static void tunable(String key, double defaultValue, DoubleConsumer onChange) {
-        LoggedNetworkNumber number = new LoggedNetworkNumber("/Tuning/" + key, defaultValue);
+        TunableDouble number = Tunables.addDouble("/Tuning/" + key, defaultValue);
         // Use a single-element array so the lambda can capture a mutable reference
         double[] last = {defaultValue};
         tunables_.add(new TunableEntry(number, last, onChange));

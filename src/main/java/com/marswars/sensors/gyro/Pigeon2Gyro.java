@@ -23,7 +23,7 @@ import com.ctre.phoenix6.configs.Pigeon2Configuration;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import org.wpilib.math.util.MathUtil;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.units.measure.Angle;
 import org.wpilib.units.measure.AngularVelocity;
 import com.marswars.swerve_lib.PhoenixOdometryThread;
@@ -77,7 +77,7 @@ public class Pigeon2Gyro extends Gyro {
         } else {
             inputs_.connected = BaseStatusSignal.refreshAll(yaw, yawVelocity).equals(StatusCode.OK);
             inputs_.yawPosition = Rotation2d.fromRadians(MathUtil.angleModulus(yaw.getValue().in(Radians)));
-            inputs_.yawVelocityRadPerSec = Units.degreesToRadians(yawVelocity.getValueAsDouble());
+            inputs_.yawVelocityRadPerSec = UnitConversions.degreesToRadians(yawVelocity.getValueAsDouble());
             inputs_.pitchPosition = Rotation2d.fromRadians(MathUtil.angleModulus(pitch.getValue().in(Radians)));
             inputs_.rollPosition = Rotation2d.fromRadians(MathUtil.angleModulus(roll.getValue().in(Radians)));
         }

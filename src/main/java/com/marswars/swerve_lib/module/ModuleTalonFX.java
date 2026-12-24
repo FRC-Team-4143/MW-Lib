@@ -29,7 +29,7 @@ import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.system.DCMotor;
 import com.marswars.util.SimModels;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.units.measure.Angle;
 import org.wpilib.units.measure.AngularVelocity;
 import org.wpilib.units.measure.Current;
@@ -293,13 +293,13 @@ public class ModuleTalonFX extends Module {
         inputs_.drivePositionRad = drive_sim_.getAngularPosition();
         inputs_.driveVelocityRadPerSec = drive_sim_.getAngularVelocity();
         inputs_.driveAppliedVolts = sim_drive_applied_volts_;
-        inputs_.driveStatorCurrentAmps = Math.abs(drive_sim_.getCurrentDraw());
+        inputs_.driveStatorCurrentAmps = Math.abs(drive_sim_.getMotorCurrent());
 
         // Update steer inputs from simulation
         inputs_.steerAbsolutePosition = new Rotation2d(steer_sim_.getAngularPosition());
         inputs_.steerVelocityRadPerSec = steer_sim_.getAngularVelocity();
         inputs_.steerAppliedVolts = sim_steer_applied_volts_;
-        inputs_.steerStatorCurrentAmps = Math.abs(steer_sim_.getCurrentDraw());
+        inputs_.steerStatorCurrentAmps = Math.abs(steer_sim_.getMotorCurrent());
         
         // Simulation is always "connected"
         drive_disconnected_alert_.set(false);
@@ -331,9 +331,9 @@ public class ModuleTalonFX extends Module {
         var steerEncoderStatus = BaseStatusSignal.refreshAll(steer_absolute_position_sig_);
 
         // Update drive inputs
-        inputs_.drivePositionRad = Units.rotationsToRadians(drive_position_sig_.getValueAsDouble());
+        inputs_.drivePositionRad = UnitConversions.rotationsToRadians(drive_position_sig_.getValueAsDouble());
         inputs_.driveVelocityRadPerSec =
-                Units.rotationsToRadians(drive_velocity_sig_.getValueAsDouble());
+                UnitConversions.rotationsToRadians(drive_velocity_sig_.getValueAsDouble());
         inputs_.driveAppliedVolts = drive_applied_volts_sig_.getValueAsDouble();
         inputs_.driveStatorCurrentAmps = drive_stator_current_sig_.getValueAsDouble();
         inputs_.driveSupplyCurrentAmps = drive_supply_current_sig_.getValueAsDouble();
@@ -342,7 +342,7 @@ public class ModuleTalonFX extends Module {
         inputs_.steerAbsolutePosition =
                 Rotation2d.fromRotations(steer_absolute_position_sig_.getValueAsDouble());
         inputs_.steerVelocityRadPerSec =
-                Units.rotationsToRadians(steer_velocity_sig_.getValueAsDouble());
+                UnitConversions.rotationsToRadians(steer_velocity_sig_.getValueAsDouble());
         inputs_.steerAppliedVolts = steer_applied_volts_sig_.getValueAsDouble();
         inputs_.steerStatorCurrentAmps = steer_stator_current_sig_.getValueAsDouble();
         inputs_.steerSupplyCurrentAmps = steer_supply_current_sig_.getValueAsDouble();
@@ -402,7 +402,7 @@ public class ModuleTalonFX extends Module {
             double kV = 12.0 / (config_.speed_at_12_volts / config_.wheel_radius_m);
             drive_ff_volts_ = kV * wheelVelocityRadPerSec;
         } else {
-            double motorVelocityRotPerSec = Units.radiansToRotations(wheelVelocityRadPerSec);
+            double motorVelocityRotPerSec = UnitConversions.radiansToRotations(wheelVelocityRadPerSec);
             ControlRequest req;
             if (config_.enable_foc) {
                 req = velocity_torque_current_req_.withVelocity(motorVelocityRotPerSec);

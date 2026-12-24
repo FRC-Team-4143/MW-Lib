@@ -106,7 +106,7 @@ The team documentation site has the longer how-to pages: [Robot development](htt
 ## Dependencies
 
 This library depends on:
-- WPILib 2027 (currently 2027.0.0-alpha-8), Java 25
+- WPILib 2027 (currently 2027.1-1.0-beta), Java 25
 - Phoenix 6 (CTRE)
 - Jackson (JSON processing)
 - Various vendor libraries (Maplesim, Playing With Fusion, etc.)

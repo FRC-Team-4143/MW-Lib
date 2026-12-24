@@ -13,7 +13,8 @@ import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.command2.Command;
 
-import org.littletonrobotics.junction.networktables.LoggedNetworkChooser;
+import org.wpilib.tunable.Selectable;
+import org.wpilib.tunable.Tunables;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -32,7 +33,7 @@ import java.util.Set;
  *       Each one that loads is added to the dashboard "Auto Chooser" as soon as its check finishes;
  *       one that fails is left out and raises an alert. Robot code never waits for this.
  *   <li><b>Choosing:</b> "Selected Auto Path" previews the selected routine's paths. The selection
- *       is a logged input ({@code LoggedNetworkChooser}), so log replay runs the auto that ran in
+ *       is a logged input (a WPILib {@code Selectable} tunable), so log replay runs the auto that ran in
  *       the match.
  *   <li><b>Preparing:</b> when the selection or the alliance changes, the selected routine's {@link
  *       AutoRoutine#prepare} (reading files, loading and flipping paths) runs on the background
@@ -60,8 +61,7 @@ public class AutoManager {
         return instance_;
     }
 
-    private final LoggedNetworkChooser<AutoRoutine> auto_chooser_ =
-            new LoggedNetworkChooser<>("Auto Chooser");
+    private final Selectable<AutoRoutine> auto_chooser_ = new Selectable<>();
     private final AutoRoutine do_nothing_ = AutoRoutine.none("Do_Nothing");
     private final Field2d auto_display = new Field2d();
     private final Set<String> registered_names_ = new HashSet<>();
@@ -85,7 +85,8 @@ public class AutoManager {
         auto_chooser_.addDefault(do_nothing_.getName(), do_nothing_);
         registered_names_.add(do_nothing_.getName());
         // A flag, not work: the callback runs inside the logger's periodic, so keep it trivial.
-        auto_chooser_.onChange(auto -> pending_auto_update_ = true);
+        auto_chooser_.onChange((name, auto) -> pending_auto_update_ = true);
+        Tunables.publish("SmartDashboard/Auto Chooser", auto_chooser_);
         Telemetry.log("Selected Auto Path", auto_display);
     }
 
@@ -131,7 +132,7 @@ public class AutoManager {
 
     /** The routine selected on the dashboard (in replay, the one the log says was selected). */
     public AutoRoutine getSelectedAuto() {
-        AutoRoutine selected = auto_chooser_.get();
+        AutoRoutine selected = auto_chooser_.getSelected();
         if (selected == null) { // not (yet) an option: still being checked, broken, or renamed
             return do_nothing_;
         }

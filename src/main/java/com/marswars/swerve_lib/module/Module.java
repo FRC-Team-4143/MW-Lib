@@ -22,7 +22,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.util.Alert;
 import org.wpilib.util.Alert.Level;
 import com.marswars.mechanisms.MechBase;
@@ -156,7 +156,7 @@ public abstract class Module extends MechBase {
 
     /** Returns the module velocity in rotations/sec (Phoenix native units). */
     public double getFFCharacterizationVelocity() {
-        return Units.radiansToRotations(inputs_.driveVelocityRadPerSec);
+        return UnitConversions.radiansToRotations(inputs_.driveVelocityRadPerSec);
     }
 
     /**

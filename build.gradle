@@ -11,7 +11,7 @@ plugins {
 }
 
 // WPILib Version
-ext.wpilibVersion = "2027.0.0-alpha-8"
+ext.wpilibVersion = "2027.1-1.0-beta"
 
 repositories {
   mavenCentral()
@@ -137,12 +137,12 @@ dependencies {
     // (opencv dropped: MW-Lib has no OpenCV code)
     
     // Vendor dependencies
-    implementation "com.ctre.phoenix6:wpiapi-java:26.70.0-alpha-2"
+    implementation "com.ctre.phoenix6:wpiapi-java:27.0.0-beta-1"
     // AdvantageKit (log replay). akit-java is compile+runtime; the akit-wpilibio JNI conduit
-    // ships via the AdvantageKit vendordep in the consuming robot project. akit-autolog generates
+    // ships via the AdvantageKit vendordep in the consuming robot project. akit-processor generates
     // the *InputsAutoLogged structs from @AutoLog.
-    implementation "org.littletonrobotics.akit:akit-java:27.0.0-alpha-7"
-    annotationProcessor "org.littletonrobotics.akit:akit-autolog:27.0.0-alpha-7"
+    implementation "org.littletonrobotics.akit:akit-java:27.0.0-beta-1"
+    annotationProcessor "org.littletonrobotics.akit:akit-processor:27.0.0-beta-1"
     // quickbuf-runtime is needed at compile time by akit-java and by the generated proxy_server
     // protocol classes; the consuming robot project provides it at runtime (WPILib ships it).
     compileOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"
@@ -184,9 +184,9 @@ dependencies {
     // MwSwerveSubsystemTest). libCTRE_PhoenixTools_Sim.so is DT_NEEDED-linked against every
     // device sim library, so the full set is required -- a partial set crashes the test JVM.
     ['tools-sim', 'api-cpp-sim', 'simTalonSRX', 'simVictorSPX', 'simPigeonIMU', 'simProTalonFX',
-     'simProTalonFXS', 'simProCANcoder', 'simProPigeon2', 'simProCANrange', 'simProCANdi',
+     'simProTalonFXS', 'simProCANcoder', 'simProPigeon2', 'simProPigeon3', 'simProCANrange', 'simProCANdi',
      'simProCANdle'].each { lib ->
-        nativeLibs "com.ctre.phoenix6.sim:$lib:26.70.0-alpha-2:linuxx86-64@zip"
+        nativeLibs "com.ctre.phoenix6.sim:$lib:27.0.0-beta-1:linuxx86-64@zip"
     }
 }
 
@@ -231,7 +231,7 @@ def docsBaseUrl = 'https://frc-team-4143.github.io/MW-Lib'
 // (TalonFX, CANcoder, etc.) render as clickable links. The release workflow publishes the
 // extracted dirs alongside the main docs.
 def vendorJavadocs = [
-    phoenix6: 'com.ctre.phoenix6:wpiapi-java:26.70.0-alpha-2',
+    phoenix6: 'com.ctre.phoenix6:wpiapi-java:27.0.0-beta-1',
 ]
 
 configurations { vendorJavadoc }

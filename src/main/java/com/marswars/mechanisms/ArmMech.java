@@ -29,7 +29,7 @@ import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.filter.LinearFilter;
 import org.wpilib.math.system.DCMotor;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.util.Alert;
 import org.wpilib.util.Alert.Level;
 import org.wpilib.simulation.SingleJointedArmSim;
@@ -411,7 +411,7 @@ public class ArmMech extends MechBase {
             }
         }
         Logger.processInputs(getLoggingKey() + "Inputs", inputs_);
-        arm_ligament_.setAngle(Units.radiansToDegrees(inputs_.position));
+        arm_ligament_.setAngle(UnitConversions.radiansToDegrees(inputs_.position));
     }
 
     /** {@inheritDoc} */
@@ -508,7 +508,7 @@ public class ArmMech extends MechBase {
      * @param position_rad the position to seed, in radians
      */
     public void setCurrentPosition(double position_rad) {
-        motors_[0].setPosition(Units.radiansToRotations(position_rad));
+        motors_[0].setPosition(UnitConversions.radiansToRotations(position_rad));
     }
 
     /**
@@ -556,7 +556,7 @@ public class ArmMech extends MechBase {
     public void setTargetPosition(double position_rad) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.POSITION;
-        position_request_.Position = Units.radiansToRotations(position_rad);
+        position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         position_request_.FeedForward = 0.0; // Clear any feed forward
     }
 
@@ -570,7 +570,7 @@ public class ArmMech extends MechBase {
     public void setTargetPositionWithFF(double position_rad, double arbitrary_feedforward) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.POSITION;
-        position_request_.Position = Units.radiansToRotations(position_rad);
+        position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         position_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -583,7 +583,7 @@ public class ArmMech extends MechBase {
     public void setTargetPositionMotionProfile(double position_rad) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.MOTION_PROFILE_POSITION;
-        motion_magic_position_request_.Position = Units.radiansToRotations(position_rad);
+        motion_magic_position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         motion_magic_position_request_.FeedForward = 0.0; // Clear any feed forward
     }
 
@@ -597,7 +597,7 @@ public class ArmMech extends MechBase {
     public void setTargetPositionMotionProfileWithFF(double position_rad, double arbitrary_feedforward) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.MOTION_PROFILE_POSITION;
-        motion_magic_position_request_.Position = Units.radiansToRotations(position_rad);
+        motion_magic_position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         motion_magic_position_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -609,7 +609,7 @@ public class ArmMech extends MechBase {
     public void setTargetVelocity(double velocity_rad_per_sec) {
         control_mode_ = ControlMode.VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
     }
 
     /**

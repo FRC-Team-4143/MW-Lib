@@ -22,7 +22,7 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusSignal;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
-import org.wpilib.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 import org.wpilib.units.measure.Angle;
 import org.wpilib.driverstation.DriverStation;
 import org.wpilib.framework.RobotBase;
@@ -236,7 +236,7 @@ public class PhoenixOdometryThread extends Thread {
                 sample.timestamp = stamps[i];
                 sample.module_positions =
                         new SwerveModulePosition(
-                                Units.radiansToRotations(drive_positions[i])
+                                UnitConversions.radiansToRotations(drive_positions[i])
                                         * wheel_circumference_m_,
                                 steer_positions[i]);
 
