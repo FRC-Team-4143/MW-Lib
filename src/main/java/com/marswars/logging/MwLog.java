@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.function.DoubleConsumer;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.mechanism.LoggedMechanism2d;
 import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
@@ -207,12 +208,16 @@ public final class MwLog {
     public static void log(String key, double value)                    { Logger.recordOutput(key, value); }
     public static void log(String key, double value, Unit unit)         { Logger.recordOutput(key, value, unit); }
     public static void log(String key, double[] value)                  { Logger.recordOutput(key, value); }
+    /** The unit is not recorded: AdvantageKit has no unit overload for arrays. */
     public static void log(String key, double[] value, Unit unit)       { Logger.recordOutput(key, value); }
     public static void log(String key, boolean value)                   { Logger.recordOutput(key, value); }
     public static void log(String key, long value)                      { Logger.recordOutput(key, value); }
     public static void log(String key, String value)                    { Logger.recordOutput(key, value); }
     public static void log(String key, String[] value)                  { Logger.recordOutput(key, value); }
     public static <E extends Enum<E>> void log(String key, E value)     { Logger.recordOutput(key, value); }
+
+    /** Logs a 2D mechanism drawing. Call every loop: the drawing is re-read each time. */
+    public static void log(String key, LoggedMechanism2d value)         { Logger.recordOutput(key, value); }
 
     /** Logs any single WPI struct (Pose2d, Pose3d, ChassisSpeeds, Rotation2d, …). */
     public static <T extends StructSerializable> void log(String key, T value) {

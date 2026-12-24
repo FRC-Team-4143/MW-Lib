@@ -186,8 +186,8 @@ public class ProxyServerThread extends Thread {
         
         void updatePacketReceived(String payload) {
             this.last_packet_time = Timer.getFPGATimestamp();
-            MwLog.log("/Proxy/"+name + "/LastPacketTime", last_packet_time);
-            MwLog.log("/Proxy/"+name + "/LastPacket", payload);
+            MwLog.log("Proxy/"+name + "/LastPacketTime", last_packet_time);
+            MwLog.log("Proxy/"+name + "/LastPacket", payload);
         }
         
         void updateConnectionStatus() {
@@ -227,7 +227,7 @@ public class ProxyServerThread extends Thread {
         
         void updatePacketReceived() {
             this.last_packet_time = Timer.getFPGATimestamp();
-            MwLog.log("/Proxy/Camera/" + cameraSerial + "/LastPacketTime", last_packet_time);
+            MwLog.log("Proxy/Camera/" + cameraSerial + "/LastPacketTime", last_packet_time);
         }
         
         void updateConnectionStatus() {
@@ -352,11 +352,11 @@ public class ProxyServerThread extends Thread {
             try {
                 receive_envelope_.clearQuick().mergeFrom(receive_source_);
             } catch (IOException e) {
-                MwLog.log("/Proxy/DroppedPacket", "malformed envelope from " + client_key);
+                MwLog.log("Proxy/DroppedPacket", "malformed envelope from " + client_key);
                 return false;
             }
             if (receive_envelope_.getProtocolVersion() != PROTOCOL_VERSION) {
-                MwLog.log("/Proxy/DroppedPacket", "protocol_version " + receive_envelope_.getProtocolVersion()
+                MwLog.log("Proxy/DroppedPacket", "protocol_version " + receive_envelope_.getProtocolVersion()
                         + " from " + client_key + " (expected " + PROTOCOL_VERSION + ")");
                 return false;
             }
