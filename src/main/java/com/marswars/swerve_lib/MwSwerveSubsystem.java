@@ -837,7 +837,16 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @param reference the operator's perspective reference
      */
     public void setOperatorForwardDirection(OperatorPerspective reference) {
-        operator_forward_direction_ = reference.heading;
+        setOperatorForwardDirection(reference.heading);
+    }
+
+    /**
+     * Sets which field heading is "forward" for the driver.
+     *
+     * @param heading the heading, usually from {@link OperatorPerspective#forward}
+     */
+    public void setOperatorForwardDirection(Rotation2d heading) {
+        operator_forward_direction_ = heading;
         MwLog.log(
                 getSubsystemKey() + "OperatorForwardDirection",
                 operator_forward_direction_.getDegrees(),
