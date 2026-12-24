@@ -7,10 +7,11 @@ Started 2026-12-24. All branches named here were local, not pushed, when this wa
 
 | Repo | Branch | State |
 | --- | --- | --- |
-| MW-Lib | `feat/wpilib-2027-beta` | On the 2027 beta. 298 tests pass |
+| MW-Lib | `feat/wpilib-2027-beta` | On the 2027 beta. 312 tests pass |
 | MW-Lib | `fix/logging-keys` | Still WPILib 2026: PascalCase log keys, measured values beside targets |
 | MW-Lib | `chore/merge-develop-into-2027` | Resolves PR #179's conflicts with `develop` |
 | mainbot-base | `feat/2027-template` | Rebuilt on the 2027 beta. Builds, tests pass, drives in simulation |
+| Mariner | `feat/wpilib-2027` | Exports to 2027 projects. 269 unit and 74 app tests pass |
 | mainbot-4143-2026 | `feat/2027-architecture` | **Stays on WPILib 2026** as last season's robot |
 
 `mainbot-4143-2026` stays on 2026: its simulation needs PhotonLib and it is the only code proven on that
@@ -50,21 +51,56 @@ Excluded by `parkedFor2027` in `build.gradle`. Delete the entry when the vendor 
   or press goes through `Tunables`. MW-Lib keeps `/Tuning/...` and `/SmartDashboard/...` for tunables.
 - Dashboard layouts need rebuilding. `Field`, `Swerve Drive` and `Selected Auto Path` are now under
   `/Telemetry/`.
-- Logs are still `.wpilog`, not AdvantageKit's new compressed format.
+- Logs are compressed `.wpilogxz` files. AdvantageScope opens them directly.
 
 ### Fixed during the port
 
 - **Burn RobotName** couldn't be pressed (it was telemetry). Now a tunable, with a test.
 - The auto preview field stayed empty (it was sent once, before the path loaded).
 
-## Decision needed: field coordinates
+- **Odometry and camera time sync used the wrong clock.** WPILib 2027's `getTime()` is in nanoseconds, not
+  microseconds, so times were 1000 times too big. AdvantageKit also freezes that clock for each loop,
+  which would give every sample from a background thread the same time. Both now use
+  `Timer.getMonotonicTimestamp()`, with tests. Simulation takes another code path, so it never showed this.
+- `ProxyServerThread` logged from its own thread, which AdvantageKit's logger doesn't allow. Those values
+  are now logged from the robot loop.
+- `DashboardBridge` input wasn't in the log, so replay ignored dashboard presses. It is now.
 
-WPILib 2027 measures from the **centre** of the field with +X toward **blue**. Before, it was the blue
-corner with +X toward red. Choreo's current release still draws in the blue-corner frame.
+## AdvantageKit 2027
 
-`mainbot-base` keeps the blue corner and converts the tags, all in `FieldConstants`. Tags, paths and
-regions must share one frame: a mix puts poses about half a field out. Settle it before drawing the first
-2027 path.
+Checked against [What's New](https://docs.advantagekit.org/whats-new/) and its migration guide.
+
+| Feature | Status |
+| --- | --- |
+| Tunables, replayed automatically | In use for tuning values, auto choosers and dashboard buttons |
+| Compressed logs (`.wpilogxz`) | On for the robot and simulation. Replay output stays uncompressed, as AdvantageKit advises. Replay reads the robot name from both kinds, even if the log was cut off |
+| Vendor logs inside the robot log | On. Phoenix `.hoot` data goes in the same file. AdvantageScope calls this experimental, so check it on the first Systemcore |
+| Power distribution logging | Now has to be switched on: `MwLog.enablePowerDistributionLogging`, used by `mainbot-base` |
+| Logging alerts | Automatic. `MwLog.hasLoggingFault()` is there for a pit LED |
+| Slow-loop warnings | `mainbot-base` warns at 80 ms for both the robot loop and the command scheduler |
+| OpModes | Not used. Our autos are picked on the dashboard with a path preview. AdvantageKit's `OpModeChooser` could list them in the Driver Station; worth a trial after kickoff |
+| `@GenerateBlank` | Not needed. MW-Lib has no IO interfaces with empty default methods |
+| Commands v3 | Not used. Our logic is in state machines, and only buttons use commands |
+
+Log keys that moved (CAN, CPU temperature, brownout, dashboard inputs) are in AdvantageKit's
+[migration guide](https://docs.advantagekit.org/whats-new/migration-guide/). Old AdvantageScope layouts need them.
+
+Still not replayed: game piece detections and the coprocessor's own odometry. `ProxyServerThread` logs only
+tag solutions as inputs.
+
+## Field coordinates: the centre of the field
+
+**Decided 2026-12-24:** 2027 code uses WPILib's new frame, measured from the centre with +X toward **blue**.
+Before, it was the blue corner with +X toward red.
+
+| Part | Status |
+| --- | --- |
+| Tags and field size | Centre, from WPILib |
+| Regions | Centre. Mariner's `feat/wpilib-2027` branch exports to 2027 projects, and `mainbot-base` includes a generated example |
+| Driver controls | Blue now faces 180 degrees. `OperatorPerspective.forward(alliance, origin)` gives the heading |
+| Alliance flipping | `AllianceFlipUtil.configureFieldGeometry(FieldRegions.FIELD)` |
+| **Choreo paths** | **Not usable yet.** Choreo still draws from the blue corner, and will change after kickoff. Until then a path is about half a field off |
+| Vision | The coprocessor has to send centre-frame poses. Not checked |
 
 ## Pull requests and branches reviewed
 
@@ -104,9 +140,9 @@ kept on `backup/logging-keys-2026-12-24`) and mainbot's auto checks (7ed2767).
 
 | Tested | Not tested |
 | --- | --- |
-| MW-Lib beta: 298 tests | A real robot, Systemcore or real motors |
+| MW-Lib beta: 312 tests | A real robot, Systemcore or real motors |
 | `mainbot-base`: full build and tests | The JitPack build of the beta branch, and CI (both need a push) |
-| `mainbot-base` in simulation: auto, teleop driving, brake, utility, choosing an auto and pressing a button over the network, replay of that log runs to the end | Following a Choreo path, vision, a real dashboard or driver station |
+| `mainbot-base` in simulation: auto, teleop driving, brake, utility, choosing an auto and pressing a button over the network, replay of a compressed log runs to the end. The stick drives into the field as blue and as red | Following a Choreo path, vision, a real dashboard or driver station, vendor logs, power board data from a real board |
 
 ## Before kickoff
 
@@ -115,7 +151,10 @@ kept on `backup/logging-keys-2026-12-24`) and mainbot's auto checks (7ed2767).
 - [ ] Update laptops: WPILib 2027 beta, FIRST Driver Station, Phoenix Tuner. The beta asks for Windows 11,
       Ubuntu 26.04 or macOS 15
 - [ ] Put the 2027 image on a Systemcore and drive a robot with `mainbot-base`
-- [ ] Choose the field coordinate frame
+- [ ] Release Mariner with 2027 support, and add the 2027 field image to it at kickoff
+- [ ] Make the vision coprocessor send centre-frame poses
+- [ ] After kickoff: update Choreo, then draw the first path
+- [ ] On the first Systemcore: check odometry times, the USB log and its `.hoot` data
 - [ ] Rebuild the Elastic layout
 - [ ] Move the first items in [mainbot-to-mwlib.md](mainbot-to-mwlib.md)
 - [ ] Check again for Choreo, PhotonLib, Playing With Fusion and Grapple releases
