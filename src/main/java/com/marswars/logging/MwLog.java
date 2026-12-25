@@ -1,6 +1,7 @@
 package com.marswars.logging;
 
 import com.marswars.util.Alerts;
+import org.wpilib.system.Timer;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.networktables.StringPublisher;
 import com.marswars.util.RobotIdentity;
@@ -266,17 +267,30 @@ public final class MwLog {
     // Timing
     // -------------------------------------------------------------------------
 
-    /** Starts a named timer. Call timeEnd(key) to record elapsed seconds. */
+    /**
+     * Starts a named timer. {@link #timeEnd} logs the time since.
+     *
+     * @param key the log key, ending in {@code Ms}
+     */
     public static void time(String key) {
-        timing_starts_.put(key, timestampSeconds());
+        timing_starts_.put(key, Timer.getMonotonicTimestamp());
     }
 
-    /** Records elapsed seconds since time(key) was called. */
+    /**
+     * Logs the milliseconds since {@link #time} was called with the same key. Uses the real clock:
+     * AdvantageKit freezes the loop clock, which would always measure 0.
+     */
     public static void timeEnd(String key) {
-        Double start = timing_starts_.remove(key);
-        if (start != null) {
-            Logger.recordOutput(key, timestampSeconds() - start);
+        double elapsed_ms = takeElapsedMillis(key);
+        if (!Double.isNaN(elapsed_ms)) {
+            Logger.recordOutput(key, elapsed_ms);
         }
+    }
+
+    /** Stops the timer. Returns NaN if it wasn't started. */
+    static double takeElapsedMillis(String key) {
+        Double start = timing_starts_.remove(key);
+        return start == null ? Double.NaN : (Timer.getMonotonicTimestamp() - start) * 1000.0;
     }
 
     // -------------------------------------------------------------------------

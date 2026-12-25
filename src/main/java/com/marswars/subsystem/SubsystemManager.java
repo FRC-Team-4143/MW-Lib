@@ -84,7 +84,7 @@ public abstract class SubsystemManager {
         // For each subsystem run its update loop
         for (MwSubsystemBase subsystem : subsystems) {
             try {
-                MwLog.time(subsystem.getSubsystemKey() + "LoopTime");
+                MwLog.time(subsystem.getSubsystemKey() + "LoopTimeMs");
 
                 List<SubsystemIoBase> ios = subsystem.getIos();
 
@@ -102,7 +102,7 @@ public abstract class SubsystemManager {
                     io.logData();
                 }
 
-                MwLog.timeEnd(subsystem.getSubsystemKey() + "LoopTime");
+                MwLog.timeEnd(subsystem.getSubsystemKey() + "LoopTimeMs");
             } catch (Exception e) {
                 DataLogManager.log(
                         " Failed to run update loop for "
