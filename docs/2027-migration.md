@@ -7,7 +7,7 @@ Started 2026-12-24. All branches named here were local, not pushed, when this wa
 
 | Repo | Branch | State |
 | --- | --- | --- |
-| MW-Lib | `feat/wpilib-2027-beta` | On the 2027 beta. 312 tests pass |
+| MW-Lib | `feat/wpilib-2027-beta` | On the 2027 beta. 330 tests pass |
 | MW-Lib | `fix/logging-keys` | Still WPILib 2026: PascalCase log keys, measured values beside targets |
 | MW-Lib | `chore/merge-develop-into-2027` | Resolves PR #179's conflicts with `develop` |
 | mainbot-base | `feat/2027-template` | Rebuilt on the 2027 beta. Builds, tests pass, drives in simulation |
@@ -65,6 +65,11 @@ Excluded by `parkedFor2027` in `build.gradle`. Delete the entry when the vendor 
 - `ProxyServerThread` logged from its own thread, which AdvantageKit's logger doesn't allow. Those values
   are now logged from the robot loop.
 - `DashboardBridge` input wasn't in the log, so replay ignored dashboard presses. It is now.
+- **Each camera pose was used about 10 times.** `getLatestTagSolutions()` returned the last 20 every loop.
+  In the WIMIL Q14 log that was 556,541 solutions, of which 53,918 were different: over a third of the file.
+  Each is now returned once, so vision pulls on the pose less and `VISION_STD_DEV` needs retuning. Call it
+  from one place only. Last season's code still has the repeats, because it was tuned with them.
+- `LoopTime` was always 0, because it was measured with the frozen loop clock. It is now `LoopTimeMs`.
 
 ## AdvantageKit 2027
 
@@ -87,6 +92,47 @@ Log keys that moved (CAN, CPU temperature, brownout, dashboard inputs) are in Ad
 
 Still not replayed: game piece detections and the coprocessor's own odometry. `ProxyServerThread` logs only
 tag solutions as inputs.
+
+## Logging tree
+
+Renamed on 2026-12-24, before anyone built 2027 layouts. Saved AdvantageScope and Elastic layouts need the
+new names. Outputs are under `RealOutputs/`, inputs at the top level, with the same path on both sides.
+
+| Folder | Holds |
+| --- | --- |
+| `Robot/` | `State`, `WantedState`, `MatchTime`, `FieldCentric` |
+| `Subsystem/<Name>/` | `State`, `WantedState`, `LoopTimeMs`, and a folder for each mechanism |
+| `Vision/` | `TagSolutions`, `Accepted`, `Rejected`, and `Proxy/` for the link to the coprocessor |
+| `Game/` | This season's field and match data. Empty until kickoff |
+| `Viz/` | 3D model poses. Empty until there is a robot |
+
+| Before | Now |
+| --- | --- |
+| `Match Time` | `Robot/MatchTime` |
+| `Swerve//Module0ModuleTalonFX/` | `Swerve/Module0/` |
+| `Swerve/Pigeon2/` | `Swerve/Gyro/` |
+| `Swerve/Swerve/ChassisVelocities/Current`, `Setpoint` | `Swerve/Chassis/Measured`, `Setpoint` |
+| `Swerve/Swerve/ModuleStates/Current`, `Setpoint` | `Swerve/Modules/Measured`, `Setpoint` |
+| `Swerve/Swerve/ModulePositions` | `Swerve/Modules/Positions` |
+| `Swerve/Swerve/ChassisYaw`, `ChassisRotation`, `IsSkidding`, `CurrentRequestType` | `Swerve/Chassis/Yaw`, `Rotation`, `IsSkidding`, `RequestType` |
+| `Swerve/DesiredChassisSpeeds` | `Swerve/Chassis/Desired` |
+| `Swerve/JoystickRaw`, `JoystickFiltered`, `RequestedChassisSpeeds`, `OperatorForwardDirection` | `Swerve/Driver/JoystickRaw`, `JoystickFiltered`, `PovRequest`, `Forward` |
+| `Swerve/Choreo/sample/DesiredPose`, `DesiredChassisSpeeds` | `Swerve/Choreo/Sample/Pose`, `Velocities` |
+| `Swerve/RotationLock/COR` | `Swerve/RotationLock/CenterOfRotation` |
+| `Odometry/SwerveSamples` | `Swerve/OdometrySamples` |
+| `Proxy/TagSolutions` | `Vision/TagSolutions` |
+| `Proxy/...` | `Vision/Proxy/...` |
+| `Localization/Vision/Accepted`, `Rejected` | `Vision/Accepted`, `Rejected` |
+| Tunables `Swerve/ChoreoPath/`, `VelocityScalar`, `VelocityRLScalar`, `Swerve/Swerve/...` | `Swerve/Choreo/`, `Driver/VelocityScalar`, `Driver/VelocityRateLimitScalar`, `Swerve/...` |
+| `ModuleDeltas`, `LastModulePositions` | Gone. They follow from `Modules/Positions` |
+
+Swerve and Localization rows leave out their `Subsystem/` prefix.
+
+Mechanisms publish tunable gains only for control modes with a gain set in constants. To tune a new mode from
+the dashboard, give it a small gain there first.
+
+`LogKeyAudit` keeps it tidy: `LogTreeTest` in MW-Lib and `LogKeysTest` in `mainbot-base` run the code and
+fail on spaces, lowercase names, and empty or repeated folders.
 
 ## Field coordinates: the centre of the field
 
@@ -140,7 +186,7 @@ kept on `backup/logging-keys-2026-12-24`) and mainbot's auto checks (7ed2767).
 
 | Tested | Not tested |
 | --- | --- |
-| MW-Lib beta: 312 tests | A real robot, Systemcore or real motors |
+| MW-Lib beta: 330 tests | A real robot, Systemcore or real motors |
 | `mainbot-base`: full build and tests | The JitPack build of the beta branch, and CI (both need a push) |
 | `mainbot-base` in simulation: auto, teleop driving, brake, utility, choosing an auto and pressing a button over the network, replay of a compressed log runs to the end. The stick drives into the field as blue and as red | Following a Choreo path, vision, a real dashboard or driver station, vendor logs, power board data from a real board |
 
@@ -155,6 +201,7 @@ kept on `backup/logging-keys-2026-12-24`) and mainbot's auto checks (7ed2767).
 - [ ] Make the vision coprocessor send centre-frame poses
 - [ ] After kickoff: update Choreo, then draw the first path
 - [ ] On the first Systemcore: check odometry times, the USB log and its `.hoot` data
-- [ ] Rebuild the Elastic layout
+- [ ] Retune `VISION_STD_DEV` on a real robot, now that each camera pose is used once
+- [ ] Rebuild the Elastic layout, with the new log names
 - [ ] Move the first items in [mainbot-to-mwlib.md](mainbot-to-mwlib.md)
 - [ ] Check again for Choreo, PhotonLib, Playing With Fusion and Grapple releases
