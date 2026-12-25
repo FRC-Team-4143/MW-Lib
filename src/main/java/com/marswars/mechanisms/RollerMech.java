@@ -77,6 +77,17 @@ public class RollerMech extends MechBase {
     protected final Alert[] motor_temp_alerts_;
     protected final Debouncer[] motor_conn_debouncers_;
 
+    // Log keys, built once: the control loop logs these every cycle
+    private final String mode_key_ = getLoggingKey() + "Control/Mode";
+    private final String position_target_key_ = getLoggingKey() + "Control/PositionTarget";
+    private final String velocity_target_key_ = getLoggingKey() + "Control/VelocityTarget";
+    private final String duty_cycle_target_key_ = getLoggingKey() + "Control/DutyCycleTarget";
+    private final String current_target_key_ = getLoggingKey() + "Control/CurrentTarget";
+    private final String position_key_ = getLoggingKey() + "Control/Position";
+    private final String velocity_key_ = getLoggingKey() + "Control/Velocity";
+    private final String duty_cycle_key_ = getLoggingKey() + "Control/DutyCycle";
+    private final String current_key_ = getLoggingKey() + "Control/Current";
+
     // AdvantageKit inputs (sensor reads only — replayed from log; single source of truth)
     protected final MechInputsAutoLogged inputs_ = new MechInputsAutoLogged();
 
@@ -354,11 +365,20 @@ public class RollerMech extends MechBase {
     @Override
     public void logData() {
         // commands
-        MwLog.log(getLoggingKey() + "control/mode", control_mode_.toString());
-        MwLog.log(getLoggingKey() + "control/position_target", position_target_, Radians);
-        MwLog.log(getLoggingKey() + "control/velocity_target", velocity_target_, RadiansPerSecond);
-        MwLog.log(getLoggingKey() + "control/duty_cycle_target", duty_cycle_target_, Percent);
-        MwLog.log(getLoggingKey() + "control/current_target", current_target_, Amps);
+        MwLog.log(mode_key_, control_mode_.toString());
+        MwLog.log(position_target_key_, position_target_, Radians);
+        MwLog.log(velocity_target_key_, velocity_target_, RadiansPerSecond);
+        MwLog.log(duty_cycle_target_key_, duty_cycle_target_, Percent);
+        MwLog.log(current_target_key_, current_target_, Amps);
+        // measured values, next to their targets so one folder graphs a whole loop
+        MwLog.log(position_key_, inputs_.position, Radians);
+        MwLog.log(velocity_key_, inputs_.velocity, RadiansPerSecond);
+        // leader motor: applied / bus voltage, and the torque current the current loop regulates
+        MwLog.log(
+                duty_cycle_key_,
+                inputs_.busVoltage[0] != 0.0 ? inputs_.appliedVoltage[0] / inputs_.busVoltage[0] : 0.0,
+                Percent);
+        MwLog.log(current_key_, inputs_.torqueCurrentDraw[0], Amps);
     }
 
     /**

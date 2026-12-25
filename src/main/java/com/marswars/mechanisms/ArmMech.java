@@ -32,14 +32,13 @@ import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
-import edu.wpi.first.wpilibj.smartdashboard.Mechanism2d;
-import edu.wpi.first.wpilibj.smartdashboard.MechanismLigament2d;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 
 import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.util.TunablePid;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.mechanism.LoggedMechanism2d;
+import org.littletonrobotics.junction.mechanism.LoggedMechanismLigament2d;
 
 /**
  * Mechanism implementation for a single-jointed arm with position, velocity, and duty control.
@@ -82,8 +81,8 @@ public class ArmMech extends MechBase {
     private final DCMotor motor_type_;
     private final double moi_;
     private double sim_load_torque_nm_ = 0.0; // Load torque at arm shaft for simulation
-    private final Mechanism2d mech2d_;
-    private final MechanismLigament2d arm_ligament_;
+    private final LoggedMechanism2d mech2d_;
+    private final LoggedMechanismLigament2d arm_ligament_;
 
     // Command targets (outputs — stay as local fields)
     protected double position_target_ = 0;
@@ -92,6 +91,18 @@ public class ArmMech extends MechBase {
     protected double current_target_ = 0;
     protected double current_target_FF_ = 0;
     protected double filtered_torque_current_ = 0;
+
+    // Log keys, built once: the control loop logs these every cycle
+    private final String mode_key_ = getLoggingKey() + "Control/Mode";
+    private final String position_target_key_ = getLoggingKey() + "Control/PositionTarget";
+    private final String velocity_target_key_ = getLoggingKey() + "Control/VelocityTarget";
+    private final String duty_cycle_target_key_ = getLoggingKey() + "Control/DutyCycleTarget";
+    private final String current_target_key_ = getLoggingKey() + "Control/CurrentTarget";
+    private final String position_key_ = getLoggingKey() + "Control/Position";
+    private final String velocity_key_ = getLoggingKey() + "Control/Velocity";
+    private final String mech2d_key_ = getLoggingKey() + "Mechanism2d";
+    private final String duty_cycle_key_ = getLoggingKey() + "Control/DutyCycle";
+    private final String current_key_ = getLoggingKey() + "Control/Current";
 
     // AdvantageKit inputs struct — sensor reads captured in the log for deterministic replay
     protected final MechInputsAutoLogged inputs_ = new MechInputsAutoLogged();
@@ -282,9 +293,8 @@ public class ArmMech extends MechBase {
                 gravity_compensate, // Simulate gravity
                 0 // Starting angle (radians)
         );
-        mech2d_ = new Mechanism2d((length * 2) + 0.5 ,(length * 2) + 0.);
-        arm_ligament_ = mech2d_.getRoot("Base", length, length).append(new MechanismLigament2d("Arm", length, min_angle));
-        SmartDashboard.putData(getLoggingKey() + "mech2d", mech2d_);
+        mech2d_ = new LoggedMechanism2d((length * 2) + 0.5 ,(length * 2) + 0.);
+        arm_ligament_ = mech2d_.getRoot("Base", length, length).append(new LoggedMechanismLigament2d("Arm", length, min_angle));
 
 
         // Setup tunable PIDs
@@ -445,12 +455,23 @@ public class ArmMech extends MechBase {
     /** {@inheritDoc} */
     @Override
     public void logData() {
+        // 2D drawing of the mechanism, recorded in the log (and published to NT with it)
+        MwLog.log(mech2d_key_, mech2d_);
         // commands
-        MwLog.log(getLoggingKey() + "control/mode", control_mode_.toString());
-        MwLog.log(getLoggingKey() + "control/position_target", position_target_, Radians);
-        MwLog.log(getLoggingKey() + "control/velocity_target", velocity_target_, RadiansPerSecond);
-        MwLog.log(getLoggingKey() + "control/duty_cycle_target", duty_cycle_target_, Percent);
-        MwLog.log(getLoggingKey() + "control/current_target", current_target_, Amps);
+        MwLog.log(mode_key_, control_mode_.toString());
+        MwLog.log(position_target_key_, position_target_, Radians);
+        MwLog.log(velocity_target_key_, velocity_target_, RadiansPerSecond);
+        MwLog.log(duty_cycle_target_key_, duty_cycle_target_, Percent);
+        MwLog.log(current_target_key_, current_target_, Amps);
+        // measured values, next to their targets so one folder graphs a whole loop
+        MwLog.log(position_key_, inputs_.position, Radians);
+        MwLog.log(velocity_key_, inputs_.velocity, RadiansPerSecond);
+        // leader motor: applied / bus voltage, and the torque current the current loop regulates
+        MwLog.log(
+                duty_cycle_key_,
+                inputs_.busVoltage[0] != 0.0 ? inputs_.appliedVoltage[0] / inputs_.busVoltage[0] : 0.0,
+                Percent);
+        MwLog.log(current_key_, inputs_.torqueCurrentDraw[0], Amps);
     }
 
     /**

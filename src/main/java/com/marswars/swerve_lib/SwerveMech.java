@@ -254,7 +254,7 @@ public class SwerveMech extends MechBase {
         MwLog.log(getLoggingKey() + "ChassisSpeeds/Setpoint", setpoint_chassis_speeds_);
         MwLog.log(getLoggingKey() + "ChassisYaw", yaw_);
         MwLog.log(getLoggingKey() + "ChassisRotation", getGyroRotation());
-        MwLog.log(getLoggingKey() + "isSkidding", isSkidding());
+        MwLog.log(getLoggingKey() + "IsSkidding", isSkidding());
         MwLog.log(
                 getLoggingKey() + "CurrentRequestType", current_request_.getClass().getSimpleName());
     }

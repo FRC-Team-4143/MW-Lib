@@ -42,7 +42,7 @@ public class BatteryLogger {
             batteryDisconnectedAlert_.set(!connected_);
             
             if (connected_) {
-                MwLog.log("BFG/Charge Percent", chargePercent);
+                MwLog.log("BFG/ChargePercent", chargePercent);
                 MwLog.log("BFG/Voltage", voltage);
                 MwLog.log("BFG/Current", current);
                 MwLog.log("BFG/Connected", true);
