@@ -541,8 +541,9 @@ public final class BehaviorTreeFactory {
      * parameter of the tree (a port declared for it in {@code <TreeNodesModel>} with a default, or
      * one the calling {@code <SubTree>} passes), a key some node in the same tree writes through an
      * output port ({@code SetBlackboard}'s {@code output_key}, a node output), a parent key under
-     * {@code _autoremap}, or a root key ({@code {@key}}) the robot code pre-populated. Without this
-     * a typo in a pointer only shows up as a null value when the node ticks, mid-auto.
+     * {@code _autoremap}, or a root key ({@code {@key}}) that the robot code pre-populated or any
+     * tree writes. Without this a typo in a pointer only shows up as a null value when the node
+     * ticks, mid-auto.
      *
      * <p>Separate from {@link #createTree} because a tree built in code is free to fill its
      * blackboard after construction; autos loaded from XML ({@code BehaviorTreeAuto}) run it on
@@ -563,6 +564,10 @@ public final class BehaviorTreeFactory {
                                 }
                             }
                         });
+        // The main tree runs on the root blackboard, so its own keys are root keys, and any tree
+        // can write one with {@key}.
+        collectWrites(spec.mainTree(), ctx, known);
+        collectRootWrites(spec.mainTreeId(), spec.mainTree(), ctx, known, new HashSet<>());
         checkTreeFlow(spec.mainTreeId(), spec.mainTree(), ctx, known, known, new ArrayDeque<>());
     }
 
@@ -726,6 +731,36 @@ public final class BehaviorTreeFactory {
         collectWrites(body, ctx, scope);
         walkReads(body, ctx, scope, rootKnown, stack);
         stack.pop();
+    }
+
+    /** Adds the root keys ({@code {@key}}) written by this tree or any subtree it runs. */
+    private void collectRootWrites(
+            String treeId, NodeSpec body, BuildContext ctx, Set<String> out, Set<String> seen) {
+        if (!seen.add(treeId)) {
+            return;
+        }
+        Set<String> writes = new HashSet<>();
+        collectWrites(body, ctx, writes);
+        for (String key : writes) {
+            if (key.length() > 1 && key.charAt(0) == Blackboard.ROOT_PREFIX) {
+                out.add(key.substring(1));
+            }
+        }
+        collectSubtreeRootWrites(body, ctx, out, seen);
+    }
+
+    private void collectSubtreeRootWrites(
+            NodeSpec node, BuildContext ctx, Set<String> out, Set<String> seen) {
+        if (node.isSubTree()) {
+            NodeSpec target = ctx.lookupTree(node.subtreeId());
+            if (target != null) {
+                collectRootWrites(node.subtreeId(), target, ctx, out, seen);
+            }
+            return;
+        }
+        for (NodeSpec child : node.children()) {
+            collectSubtreeRootWrites(child, ctx, out, seen);
+        }
     }
 
     /**

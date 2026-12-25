@@ -10,6 +10,11 @@ import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
+import edu.wpi.first.math.kinematics.SwerveModuleState;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
 import java.util.List;
 import java.util.Optional;
@@ -65,11 +70,14 @@ class MwSwerveSubsystemTest {
 
   @AfterAll
   static void tearDown() {
+    setEnabled(false);
     SimHooks.resumeTiming();
   }
 
   @BeforeEach
   void resetToIdle() {
+    setEnabled(false);
+    swerve.setOperatorForwardDirection(OperatorPerspective.BLUE_ALLIANCE);
     pose = Pose2d.kZero;
     pov = Optional.empty();
     tick(SwerveStates.IDLE);
@@ -78,6 +86,31 @@ class MwSwerveSubsystemTest {
   private static void tick(SwerveStates wanted) {
     swerve.setWantedState(wanted);
     swerve.update(0.0);
+  }
+
+  private static void setEnabled(boolean enabled) {
+    DriverStationSim.setDsAttached(enabled);
+    DriverStationSim.setEnabled(enabled);
+    DriverStationSim.notifyNewData();
+    DriverStation.refreshData();
+  }
+
+  /** Runs a few full enabled loops, mechanism included, and returns the speeds the modules were told to drive at. */
+  private static ChassisSpeeds commandedSpeeds(SwerveStates wanted) {
+    setEnabled(true);
+    for (int i = 0; i < 3; i++) {
+      SimHooks.stepTiming(0.02);
+      swerve.getIos().forEach(io -> io.readInputs(0.0));
+      tick(wanted);
+      swerve.getIos().forEach(io -> io.writeOutputs(0.0));
+    }
+    swerve.getIos().forEach(io -> io.readInputs(0.0));
+    return new SwerveDriveKinematics(
+            new Translation2d(0.3, 0.3),
+            new Translation2d(0.3, -0.3),
+            new Translation2d(-0.3, 0.3),
+            new Translation2d(-0.3, -0.3))
+        .toChassisSpeeds(swerve.getSetpointModuleStates());
   }
 
   /** A stationary 2 s trajectory at the origin, so the look-ahead pause never triggers. */
@@ -144,6 +177,59 @@ class MwSwerveSubsystemTest {
     assertFalse(swerve.hasChoreoTimeElapsed(0.4));
     tick(SwerveStates.CHOREO_PATH);
     assertFalse(swerve.hasChoreoTimeElapsed(0.4));
+  }
+
+  @Test
+  void requestedSpeedReachesTheWheels() {
+    swerve.setDesiredChassisSpeed(new ChassisSpeeds(2.0, 0.0, 0.0));
+    ChassisSpeeds speeds = commandedSpeeds(SwerveStates.CHASSIS_SPEEDS);
+    assertEquals(2.0, speeds.vxMetersPerSecond, 1e-3);
+    assertEquals(0.0, speeds.vyMetersPerSecond, 1e-3);
+  }
+
+  @Test
+  void wheelsAreLimitedToTheSpeedAt12Volts() {
+    swerve.setDesiredChassisSpeed(new ChassisSpeeds(8.0, 0.0, 0.0));
+    commandedSpeeds(SwerveStates.CHASSIS_SPEEDS);
+    for (SwerveModuleState state : swerve.getSetpointModuleStates()) {
+      assertEquals(5.0, Math.abs(state.speedMetersPerSecond), 1e-3);
+    }
+  }
+
+  @Test
+  void coastingRobotIsNotStationary() {
+    swerve.setDesiredChassisSpeed(new ChassisSpeeds(2.0, 0.0, 0.0));
+    commandedSpeeds(SwerveStates.CHASSIS_SPEEDS);
+
+    // The command drops to zero at once; the wheels are still turning
+    swerve.setDesiredChassisSpeed(new ChassisSpeeds());
+    assertFalse(swerve.isChassisStationary());
+  }
+
+  @Test
+  void tractorBeamDrivesTowardTargetForBothAlliances() {
+    for (var perspective : OperatorPerspective.values()) {
+      swerve.setOperatorForwardDirection(perspective);
+      swerve.setDesiredTractorBeamPose(new Pose2d(3.0, 0.0, Rotation2d.kZero));
+      ChassisSpeeds speeds = commandedSpeeds(SwerveStates.TRACTOR_BEAM);
+      assertTrue(speeds.vxMetersPerSecond > 0.1, perspective + " drove at " + speeds);
+    }
+  }
+
+  @Test
+  void tractorBeamTurnLimitStaysOutOfRotationLock() {
+    swerve.setDesiredRotationLock(Rotation2d.kCCW_Pi_2);
+    double free = commandedSpeeds(SwerveStates.FIELD_CENTRIC_ROTATION_LOCK).omegaRadiansPerSecond;
+    assertTrue(free > 0.5, "rotation lock turned at " + free);
+
+    swerve.setDesiredTractorBeamPoseWithMaxAngVel(
+        new Pose2d(0.0, 0.0, Rotation2d.kCCW_Pi_2), 0.2);
+    // Wheels that haven't steered into place yet are slowed down, so it may be below the limit
+    double limited = commandedSpeeds(SwerveStates.TRACTOR_BEAM).omegaRadiansPerSecond;
+    assertTrue(limited > 0.0 && limited <= 0.2 + 1e-6, "tractor beam turned at " + limited);
+
+    double after = commandedSpeeds(SwerveStates.FIELD_CENTRIC_ROTATION_LOCK).omegaRadiansPerSecond;
+    assertEquals(free, after, 0.05);
   }
 
   @Test

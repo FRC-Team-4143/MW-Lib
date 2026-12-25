@@ -11,6 +11,7 @@ import com.marswars.proxy_server.proto.TagSolutionProto;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import us.hebi.quickbuf.ProtoSource;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -182,5 +183,26 @@ public class ChassisProxyFixturesTest {
         EnvelopeProto.Envelope expected = envelope();
         expected.getMutableAutoSnapshot().setEventName("auto_start").setStart(true);
         assertMatchesFixture("auto_snapshot", expected);
+    }
+
+    /** The receive loop reuses one envelope, so a field the next packet leaves out must read as its default. */
+    @Test
+    public void reusedEnvelopeKeepsNothingFromTheLastPacket() throws IOException {
+        EnvelopeProto.Envelope first = envelope();
+        first.getMutablePieceDetections().setCameraSerial("40123456").getMutableDetections().next()
+                .setClassId(1).setThetaXRad(0.5);
+        EnvelopeProto.Envelope second = EnvelopeProto.Envelope.newInstance();
+        second.getMutablePieceDetections().getMutableDetections().next();
+
+        EnvelopeProto.Envelope reused = EnvelopeProto.Envelope.newInstance();
+        ProxyServerThread.parseEnvelope(reused, ProtoSource.newInstance(first.toByteArray()));
+        assertEquals(1, reused.getPieceDetections().getDetections().get(0).getClassId());
+
+        ProxyServerThread.parseEnvelope(reused, ProtoSource.newInstance(second.toByteArray()));
+        assertEquals(0, reused.getProtocolVersion());
+        assertEquals("", reused.getPieceDetections().getCameraSerial());
+        assertEquals(1, reused.getPieceDetections().getDetections().length());
+        assertEquals(0, reused.getPieceDetections().getDetections().get(0).getClassId());
+        assertEquals(0.0, reused.getPieceDetections().getDetections().get(0).getThetaXRad());
     }
 }

@@ -51,6 +51,7 @@ public interface ChassisRequest {
         public Translation2d[] moduleLocations;
         public Rotation2d operatorForwardDirection;
         public double updatePeriod;
+        /** Fastest any wheel may be commanded, in m/s; faster requests are scaled down to it. */
         public double maxWheelSpeed;
     }
 
