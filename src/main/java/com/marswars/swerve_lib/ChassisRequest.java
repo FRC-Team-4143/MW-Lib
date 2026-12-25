@@ -51,6 +51,7 @@ public interface ChassisRequest {
         public Translation2d[] moduleLocations;
         public Rotation2d operatorForwardDirection;
         public double updatePeriod;
+        /** Fastest any wheel may be commanded, in m/s; faster requests are scaled down to it. */
         public double maxWheelSpeed;
     }
 
@@ -65,8 +66,8 @@ public interface ChassisRequest {
 
     private static SwerveModuleVelocity[] toModuleStates(ChassisRequestParameters parameters, ChassisVelocities speeds, Translation2d CenterOfRotation){
         var states = parameters.kinematics.toSwerveModuleVelocities(speeds, CenterOfRotation);
-        parameters.kinematics.desaturateWheelVelocities(states, parameters.maxWheelSpeed);
-        return states;
+        // Returns the limited speeds; unlike WPILib 2026 it leaves its argument alone
+        return SwerveDriveKinematics.desaturateWheelVelocities(states, parameters.maxWheelSpeed);
     }
     /**
      * Sets the swerve drive module states to point inward on the robot in an "X" fashion, creating

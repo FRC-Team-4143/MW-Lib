@@ -133,6 +133,17 @@ public class SwerveMech extends MechBase {
         skid_kinematics_ = new SwerveDriveKinematics(getModuleTranslations());
         skid_range_ = config.SKID_DETECTION_RANGE;
 
+        // Requests scale all four wheels down together once one passes this speed, so the slowest
+        // module sets it. Left at 0 every request would come out as "don't move".
+        current_request_parameters_.maxWheelSpeed =
+                Math.min(
+                        Math.min(
+                                config.FL_MODULE_CONSTANTS.speed_at_12_volts,
+                                config.FR_MODULE_CONSTANTS.speed_at_12_volts),
+                        Math.min(
+                                config.BL_MODULE_CONSTANTS.speed_at_12_volts,
+                                config.BR_MODULE_CONSTANTS.speed_at_12_volts));
+
         // Start odometry thread
         PhoenixOdometryThread.getInstance().start();
 

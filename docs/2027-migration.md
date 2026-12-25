@@ -70,6 +70,11 @@ Excluded by `parkedFor2027` in `build.gradle`. Delete the entry when the vendor 
   Each is now returned once, so vision pulls on the pose less and `VISION_STD_DEV` needs retuning. Call it
   from one place only. Last season's code still has the repeats, because it was tuned with them.
 - `LoopTime` was always 0, because it was measured with the frozen loop clock. It is now `LoopTimeMs`.
+- **Wheel speeds were never limited.** `maxWheelSpeed` was never set. On WPILib 2026 (`develop-2027`) that
+  stopped the robot driving at all. Here it still drove, because WPILib 2027's `desaturateWheelVelocities`
+  returns the limited speeds and we ignored the result. The limit is now `speedAt12V`, and it is applied.
+- The other fixes from MW-Lib #184 (tractor beam direction, `isChassisStationary()`, stale coprocessor
+  values, and valid autos that wouldn't load) are merged here too. Each has a test.
 
 ## AdvantageKit 2027
 
@@ -152,7 +157,7 @@ Before, it was the blue corner with +X toward red.
 
 | Item | Finding |
 | --- | --- |
-| MW-Lib #179 `develop-2027` → `develop` | Good to merge once its conflicts are resolved, which `chore/merge-develop-into-2027` does. It also sets the release branch to `develop`; otherwise every release after the merge would be marked pre-release |
+| MW-Lib #183 `develop-2027` → `develop` (replaced #179) | Merge #184 into it first: without that the robot can't drive. It also sets the release branch to `develop`; otherwise every release after the merge would be marked pre-release |
 | MW-Lib `Dead-leader-fix` (no PR, issue #123) | Not ready. When the lead motor drops out, followers take over, but they never go back to following when it returns. Only duty cycle works. It uses the raw connection flag, not the debounced one. There is no alert and no test. Suggest: make it opt-in, restore following, raise an alert, and put the decision in a small tested function |
 | mainbot #255 `feat/2027-architecture` | Conflicts with `develop` in `build.gradle`, `BetaBot.json` and `Robot.java` |
 | mainbot #254 `feat/swerve-subsystem` | Fully contained in #255. Can be closed |
@@ -186,13 +191,13 @@ kept on `backup/logging-keys-2026-12-24`) and mainbot's auto checks (7ed2767).
 
 | Tested | Not tested |
 | --- | --- |
-| MW-Lib beta: 330 tests | A real robot, Systemcore or real motors |
+| MW-Lib beta: 338 tests | A real robot, Systemcore or real motors |
 | `mainbot-base`: full build and tests | The JitPack build of the beta branch, and CI (both need a push) |
 | `mainbot-base` in simulation: auto, teleop driving, brake, utility, choosing an auto and pressing a button over the network, replay of a compressed log runs to the end. The stick drives into the field as blue and as red | Following a Choreo path, vision, a real dashboard or driver station, vendor logs, power board data from a real board |
 
 ## Before kickoff
 
-- [ ] Push the branches, merge #179, publish an MW-Lib pre-release for 2027
+- [ ] Merge #184, then #183, #181 and #182, and publish an MW-Lib pre-release for 2027
 - [ ] Point `mainbot-base` at that release, check CI, merge it
 - [ ] Update laptops: WPILib 2027 beta, FIRST Driver Station, Phoenix Tuner. The beta asks for Windows 11,
       Ubuntu 26.04 or macOS 15

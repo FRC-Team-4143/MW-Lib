@@ -85,7 +85,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     // Tractor beam
     private Pose2d desired_tractor_beam_pose_ = new Pose2d();
     private double max_lin_vel_for_tractor_beam_;
-    private double max_ang_vel_for_tractor_beam_;
+    private double max_ang_vel_for_tractor_beam_; // 0 means no limit
     private final PIDController tractor_beam_controller_ =
             new PIDController(
                     CONSTANTS.TRACTOR_BEAM_CONTROLLER_KP,
@@ -114,6 +114,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     private final ChassisRequest.RobotCentric robot_centric_request_;
     private final ChassisRequest.FieldCentricFacingAngle choreo_rotation_lock_request_;
     private final ChassisRequest.FieldCentricFacingAngle field_centric_rotation_lock_request_;
+    private final ChassisRequest.FieldCentricFacingAngle tractor_beam_request_;
     private final ChassisRequest.RobotCentricFacingAngle robot_centric_rotation_lock_request_;
     private final ChassisRequest.ApplyFieldSpeeds field_speeds_request_;
     private final ChassisRequest.ApplyChassisSpeeds chassis_speeds_request_;
@@ -173,6 +174,16 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         choreo_rotation_lock_request_ =
                 new ChassisRequest.FieldCentricFacingAngle()
                         .withDriveRequestType(DriveControlMode.CLOSED_LOOP)
+                        .withSteerRequestType(SteerControlMode.CLOSED_LOOP)
+                        .withDeadband(CONSTANTS.MAX_TRANSLATION_RATE * 0.01)
+                        .withRotationalDeadband(CONSTANTS.MAX_ANGULAR_RATE * 0.01)
+                        .withHeadingController(heading_controller_)
+                        .withXPositiveReference(XPositiveReference.TowardsRedAlliance);
+        // Its speeds are field coordinates, not driver inputs, so it must not follow the operator
+        // perspective. A request of its own also keeps its turn limit out of rotation lock.
+        tractor_beam_request_ =
+                new ChassisRequest.FieldCentricFacingAngle()
+                        .withDriveRequestType(DriveControlMode.OPEN_LOOP)
                         .withSteerRequestType(SteerControlMode.CLOSED_LOOP)
                         .withDeadband(CONSTANTS.MAX_TRANSLATION_RATE * 0.01)
                         .withRotationalDeadband(CONSTANTS.MAX_ANGULAR_RATE * 0.01)
@@ -430,18 +441,11 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         MwLog.log(getSubsystemKey() + "TractorBeam/DesiredPose", desired_tractor_beam_pose_);
 
         desired_chassis_speeds_ = new ChassisVelocities(x_component, y_component, 0.0);
-        if (Double.isNaN(max_ang_vel_for_tractor_beam_)) {
-            swerve_mech_.setChassisRequest(
-                    field_centric_rotation_lock_request_
-                            .withSpeeds(desired_chassis_speeds_)
-                            .withTargetHeading(desired_tractor_beam_pose_.getRotation()));
-        } else {
-            swerve_mech_.setChassisRequest(
-                    field_centric_rotation_lock_request_
-                            .withSpeeds(desired_chassis_speeds_)
-                            .withTargetHeading(desired_tractor_beam_pose_.getRotation())
-                            .withMaxAbsRotationalRate(max_ang_vel_for_tractor_beam_));
-        }
+        swerve_mech_.setChassisRequest(
+                tractor_beam_request_
+                        .withSpeeds(desired_chassis_speeds_)
+                        .withTargetHeading(desired_tractor_beam_pose_.getRotation())
+                        .withMaxAbsRotationalRate(max_ang_vel_for_tractor_beam_));
     }
 
     private Pose2d choreoPathCommon() {
@@ -629,7 +633,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     public void setDesiredTractorBeamPose(Pose2d pose) {
         desired_tractor_beam_pose_ = pose;
         max_lin_vel_for_tractor_beam_ = CONSTANTS.MAX_TRANSLATION_RATE;
-        max_ang_vel_for_tractor_beam_ = Double.NaN;
+        max_ang_vel_for_tractor_beam_ = 0.0;
     }
 
     /**
@@ -640,7 +644,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      */
     public void setDesiredTractorBeamPoseWithMaxLinVel(Pose2d pose, double max_lin_vel) {
         max_lin_vel_for_tractor_beam_ = max_lin_vel;
-        max_ang_vel_for_tractor_beam_ = Double.NaN;
+        max_ang_vel_for_tractor_beam_ = 0.0;
         desired_tractor_beam_pose_ = pose;
     }
 
@@ -1068,13 +1072,13 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     }
 
     /**
-     * Gets the chassis translation velocity in meters per second by calculating the magnitude of
-     * the current chassis speeds.
+     * Gets the measured chassis translation velocity in meters per second by calculating the
+     * magnitude of the current chassis speeds.
      *
      * @return the chassis translation velocity in meters per second
      */
     private double getChassisTranslationVelocity() {
-        ChassisVelocities current_speeds = getDesiredChassisSpeeds();
+        ChassisVelocities current_speeds = swerve_mech_.getCurrentChassisSpeeds();
         return Math.hypot(current_speeds.vx, current_speeds.vy);
     }
 
@@ -1088,8 +1092,8 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     }
 
     /**
-     * Checks if the chassis is stationary by comparing the translation and angular velocities to
-     * predefined thresholds.
+     * Checks if the chassis is stationary by comparing the measured translation and angular
+     * velocities to predefined thresholds.
      *
      * @return true if the chassis is stationary, false otherwise
      */
