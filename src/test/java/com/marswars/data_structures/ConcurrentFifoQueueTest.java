@@ -217,4 +217,29 @@ class ConcurrentFifoQueueTest {
         assertTrue(buffer.isFull());
         assertEquals(List.of("4", "5", "6"), buffer.toList());
     }
+
+    @Test
+    @DisplayName("Should hand out each element once when drained")
+    void testDrain() {
+        buffer.add("A");
+        buffer.add("B");
+        assertEquals(List.of("A", "B"), buffer.drain());
+        assertEquals(List.of(), buffer.drain());
+
+        buffer.add("C");
+        assertEquals(List.of("C"), buffer.drain());
+    }
+
+    @Test
+    @DisplayName("Should keep its order after polling while empty")
+    void testPollWhileEmpty() {
+        buffer.add("A");
+        assertEquals("A", buffer.poll());
+        assertNull(buffer.poll());
+
+        buffer.add("B");
+        buffer.add("C");
+        assertEquals("B", buffer.poll());
+        assertEquals("C", buffer.poll());
+    }
 }

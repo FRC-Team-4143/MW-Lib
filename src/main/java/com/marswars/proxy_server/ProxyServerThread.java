@@ -397,7 +397,7 @@ public class ProxyServerThread extends Thread {
             } else if (receive_envelope_.hasTagSolution()) {
                 TagSolutionPacket.TagSolutionData tag_data =
                         TagSolutionPacket.fromProto(receive_envelope_.getTagSolution());
-                tag_solutions_.add(tag_data);
+                addTagSolution(tag_data);
                 // Update camera connection tracking
                 updateCameraConnection(tag_data.cameraSerial, client_key, client.name);
             } else if (receive_envelope_.hasPieceDetections()) {
@@ -671,16 +671,21 @@ public class ProxyServerThread extends Thread {
         return module_states_arrays;
     }
 
+    /** Queues a received solution for the robot loop. */
+    void addTagSolution(TagSolutionData solution) {
+        tag_solutions_.add(solution);
+    }
+
     /**
-     * Gets the current AprilTag solution information.
-     * Solutions are updated by calling {@link #updateData()} periodically.
+     * Takes the AprilTag solutions that arrived since the last call. Each one is returned once, so
+     * call this from one place, once per loop: a second caller would take solutions from the first.
      *
-     * @return list of recent {@link TagSolutionData} with pose estimates and detected tag IDs
+     * @return the new {@link TagSolutionData}, oldest first; empty if none arrived
      */
     public List<TagSolutionData> getLatestTagSolutions() {
         writePendingLogs();
         if (!MwLog.isReplay()) {
-            List<TagSolutionData> solutions = tag_solutions_.toList();
+            List<TagSolutionData> solutions = tag_solutions_.drain();
             int n = solutions.size();
 
             double[] timestamps = new double[n];
