@@ -53,4 +53,5 @@ Thumbs.db
 *.temp
 *~
 
-bin/
+# Build output written next to src/ by the Java language server and some Gradle tasks
+/bin/

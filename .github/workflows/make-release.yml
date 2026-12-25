@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to publish (e.g., 1.0.4)'
+        description: 'Version to release, no v (e.g., 27.0.0)'
         required: true
         type: string
       skip_tests:
@@ -13,26 +13,29 @@ on:
         type: boolean
         default: false
       create_release:
-        description: 'Create a GitHub release'
+        description: 'Create a GitHub release (the tag and JitPack build happen either way)'
         required: false
         type: boolean
         default: true
       prerelease:
-        description: 'Mark as pre-release (always on for non-develop branches)'
+        description: 'Mark as pre-release (always on for branches other than develop)'
         required: false
         type: boolean
         default: false
 
+env:
+  # Full releases come from this branch; any other branch can only cut a pre-release.
+  RELEASE_BRANCH: develop
+
 jobs:
   publish:
-    name: Build and Publish Release
+    name: Test, Tag and Release (JitPack)
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: write
     outputs:
       is_prerelease: ${{ steps.release_type.outputs.is_prerelease }}
-    
+
     steps:
       - name: Determine release type
         id: release_type
@@ -41,12 +44,12 @@ jobs:
           VERSION: ${{ inputs.version }}
           PRERELEASE_INPUT: ${{ inputs.prerelease }}
         run: |
-          if [ "$BRANCH" = "develop" ]; then
+          if [ "$BRANCH" = "$RELEASE_BRANCH" ]; then
             is_prerelease="$PRERELEASE_INPUT"
           else
             is_prerelease=true
-            # Non-develop builds must use a pre-release version (e.g. 1.0.4-beta.1)
-            # so they never claim a version number reserved for a real release.
+            # Pre-releases need a version suffix (e.g. 27.0.0-beta.1) so a branch build never
+            # takes the tag (and therefore the JitPack version) a real release needs.
             if [[ "$VERSION" != *-* ]]; then
               echo "::error::Releases from '$BRANCH' must use a pre-release version suffix (e.g. ${VERSION}-${BRANCH//\//-}.1)"
               exit 1
@@ -59,156 +62,117 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
-      
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-      
+
       - name: Setup Gradle
         uses: gradle/gradle-build-action@v2
         with:
           cache-read-only: false
-      
-      - name: Update version in publish.gradle
-        run: |
-          sed -i "s/def pubVersion = '.*'/def pubVersion = '${{ inputs.version }}'/" publish.gradle
-          echo "Updated version to ${{ inputs.version }}"
-      
-      - name: Clean previous builds
-        run: ./gradlew clean
-      
+
       - name: Run tests
         if: ${{ !inputs.skip_tests }}
-        run: |
-          ./gradlew test --continue || echo "Warning: Some tests failed, but continuing..."
-        continue-on-error: true
-      
+        run: ./gradlew test
+
       - name: Build library
-        run: ./gradlew build
-      
-      - name: Publish to GitHub Packages
-        run: ./gradlew publish --info
+        run: ./gradlew build -x test
         env:
-          GITHUB_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
-      
+          VERSION: ${{ inputs.version }}
+
+      # The tag has no "v": JitPack publishes under the tag name exactly, and robot projects
+      # and the vendordep JSON ask for mw-lib-java:<version>. A "v27.0.0" tag published only
+      # as mw-lib-java:v27.0.0, so 27.0.0 never resolved.
       - name: Create Git tag
-        if: ${{ inputs.create_release }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${{ inputs.version }}" -m "Release version ${{ inputs.version }}"
-          git push origin "v${{ inputs.version }}"
-      
+          git tag -a "${{ inputs.version }}" -m "Release version ${{ inputs.version }}"
+          git push origin "${{ inputs.version }}"
+
+      # JitPack builds a tag the first time someone asks for it. Ask now, so the release is
+      # resolvable (and a broken JitPack build fails this run) before any robot project needs it.
+      - name: Build on JitPack
+        run: |
+          base="https://jitpack.io/com/github/FRC-Team-4143/MW-Lib/mw-lib-java/${{ inputs.version }}"
+          pom="$base/mw-lib-java-${{ inputs.version }}.pom"
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 300 "$pom" || echo 000)
+            echo "attempt $i: $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 30
+          done
+          echo "JitPack did not publish ${{ inputs.version }}; its build log:"
+          curl -s "$base/build.log" | tail -100
+          exit 1
+
+      - name: Write release notes
+        if: ${{ inputs.create_release }}
+        env:
+          VERSION: ${{ inputs.version }}
+          BRANCH: ${{ github.ref_name }}
+          IS_PRERELEASE: ${{ steps.release_type.outputs.is_prerelease }}
+          SHA: ${{ github.sha }}
+        run: |
+          jitpack="https://jitpack.io/com/github/FRC-Team-4143/MW-Lib/mw-lib-java/$VERSION"
+          {
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              echo "> [!WARNING]"
+              echo "> **Pre-release** built from \`$BRANCH\`. It may change or break before the next full release."
+              echo ""
+            fi
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Version** | \`$VERSION\` |"
+            echo "| **Branch** | \`$BRANCH\` (${SHA:0:7}) |"
+            echo "| **Channel** | $([ "$IS_PRERELEASE" = "true" ] && echo "Pre-release" || echo "Release") |"
+            echo "| **Repository** | [JitPack](https://jitpack.io/#FRC-Team-4143/MW-Lib/$VERSION) · [build log]($jitpack/build.log) |"
+            echo ""
+            echo "## Installation"
+            echo "Add to your \`build.gradle\`:"
+            echo '```gradle'
+            echo "repositories {"
+            echo "    maven { url = 'https://jitpack.io' }"
+            echo "}"
+            echo "dependencies {"
+            echo "    implementation 'com.github.FRC-Team-4143.MW-Lib:mw-lib-java:$VERSION'"
+            echo "}"
+            echo '```'
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Create GitHub Release
         if: ${{ inputs.create_release }}
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v${{ inputs.version }}
+          tag_name: ${{ inputs.version }}
           name: MW-Lib v${{ inputs.version }}
-          body: |            
-            ## Installation Options
-            Add or modify the following to your `build.gradle`:
-            ```gradle
-            dependencies {
-                ...
-                implementation 'com.github.frc-team-4143:mw-lib-java:${{ inputs.version }}'
-                ...
-            }
-            ```
+          body_path: release-notes.md
           draft: false
           prerelease: ${{ steps.release_type.outputs.is_prerelease == 'true' }}
           generate_release_notes: true
-      
+
       - name: Create summary
         run: |
-          echo "# ✓ Successfully Published Release" >> $GITHUB_STEP_SUMMARY
+          echo "# ✓ Released MW-Lib ${{ inputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Branch:** ${{ github.ref_name }} · **Pre-release:** ${{ steps.release_type.outputs.is_prerelease }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "\`implementation 'com.github.FRC-Team-4143.MW-Lib:mw-lib-java:${{ inputs.version }}'\` from \`https://jitpack.io\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "JitPack build log: https://jitpack.io/com/github/FRC-Team-4143/MW-Lib/mw-lib-java/${{ inputs.version }}/build.log" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "📖 API docs: https://frc-team-4143.github.io/MW-Lib/" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** ${{ inputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Branch:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Pre-release:** ${{ steps.release_type.outputs.is_prerelease }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Published by:** ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Package Location" >> $GITHUB_STEP_SUMMARY
-          echo "https://github.com/${{ github.repository }}/packages" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## Installation Options" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Option 1:** Download JARs directly from [GitHub Releases](https://github.com/${{ github.repository }}/releases/tag/v${{ inputs.version }}) (no auth required)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Option 2:** Use GitHub Packages Maven (requires authentication):" >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`gradle" >> $GITHUB_STEP_SUMMARY
-          echo "repositories {" >> $GITHUB_STEP_SUMMARY
-          echo "    maven {" >> $GITHUB_STEP_SUMMARY
-          echo "        url = uri('https://maven.pkg.github.com/${{ github.repository }}')" >> $GITHUB_STEP_SUMMARY
-          echo "        credentials {" >> $GITHUB_STEP_SUMMARY
-          echo "            username = project.findProperty('gpr.user') ?: System.getenv('GITHUB_ACTOR')" >> $GITHUB_STEP_SUMMARY
-          echo "            password = project.findProperty('gpr.key') ?: System.getenv('GITHUB_TOKEN')" >> $GITHUB_STEP_SUMMARY
-          echo "        }" >> $GITHUB_STEP_SUMMARY
-          echo "    }" >> $GITHUB_STEP_SUMMARY
-          echo "}" >> $GITHUB_STEP_SUMMARY
-          echo "dependencies {" >> $GITHUB_STEP_SUMMARY
-          echo "    implementation 'com.github.frc-team-4143:mw-lib-java:${{ inputs.version }}'" >> $GITHUB_STEP_SUMMARY
-          echo "}" >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "⚠️ _GitHub Packages requires authentication even for public repositories_" >> $GITHUB_STEP_SUMMARY
 
   deploy-docs:
     name: Generate & Deploy Javadocs
     needs: publish
     # Pre-releases (including every release from a non-release branch) don't replace the published docs.
     if: ${{ needs.publish.outputs.is_prerelease != 'true' }}
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/docs.yml
     permissions:
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Checkout code (develop)
-        uses: actions/checkout@v4
-        with:
-          ref: develop
-
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/gradle-build-action@v2
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Generate Javadoc
-        run: ./gradlew javadoc --info
-
-      - name: Assemble site (main docs + bundled vendor javadoc)
-        run: |
-          mkdir -p site
-          cp -r build/docs/javadoc/. site/
-          # Bundled vendor javadoc that we linkOffline to (paths must match the linkOffline URLs).
-          if [ -d build/docs/vendor ]; then
-            mkdir -p site/vendor
-            cp -r build/docs/vendor/. site/vendor/
-          fi
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
