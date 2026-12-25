@@ -132,6 +132,9 @@ import java.util.function.Consumer;
  */
 public class ProxyServerThread extends Thread {
 
+    /** Prefix for the health of the link to the coprocessor. */
+    private static final String LOG_KEY = "Vision/Proxy/";
+
     // Data packet queues for storing received information
     private final ConcurrentFifoQueue<OdometryData> odometry_readings_ = new ConcurrentFifoQueue<>(20);
     private final ConcurrentFifoQueue<ModuleStatesData> module_states_readings_ = new ConcurrentFifoQueue<>(20);
@@ -165,7 +168,8 @@ public class ProxyServerThread extends Thread {
      */
     private static class ClientConnection {
         final SocketAddress address;
-        final String name; // For logging and alert purposes
+        final String name; // For alerts
+        final String log_key;
         double last_packet_time;
         final Debouncer debouncer;
         boolean connected;
@@ -178,8 +182,9 @@ public class ProxyServerThread extends Thread {
             this.last_packet_time = Timer.getMonotonicTimestamp();
             this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.BOTH);
             this.connected = true; // Start as connected when first packet received
-            // Create alert with client-specific name. strip just the address for readability (e.g. "
-            this.name = address.toString().replaceAll("[/:]", "_"); // Sanitize for logging
+            this.log_key = LOG_KEY + "Client" + address.toString().replaceAll("[/:\\s]", "_") + "/";
+            // Create alert with client-specific name
+            this.name = address.toString().replaceAll("[/:]", "_");
             this.alert = Alerts.create("Proxy Server: Lost connection to " + name, Level.HIGH);
             this.no_cameras_alert = Alerts.create("Proxy Server: No cameras from " + name, Level.HIGH);
             this.has_camera_ever_connected = false;
@@ -188,8 +193,8 @@ public class ProxyServerThread extends Thread {
         void updatePacketReceived(String payload) {
             this.last_packet_time = Timer.getMonotonicTimestamp();
             double time = last_packet_time;
-            logLater("Proxy/" + name + "/LastPacketTime", key -> MwLog.log(key, time));
-            logLater("Proxy/" + name + "/LastPacket", key -> MwLog.log(key, payload));
+            logLater(log_key + "LastPacketTime", key -> MwLog.log(key, time));
+            logLater(log_key + "LastPacket", key -> MwLog.log(key, payload));
         }
         
         void updateConnectionStatus() {
@@ -250,7 +255,8 @@ public class ProxyServerThread extends Thread {
         void updatePacketReceived() {
             this.last_packet_time = Timer.getMonotonicTimestamp();
             double time = last_packet_time;
-            logLater("Proxy/Camera/" + cameraSerial + "/LastPacketTime", key -> MwLog.log(key, time));
+            logLater(
+                    LOG_KEY + "Camera_" + cameraSerial.replaceAll("[/\\s]", "_") + "/LastPacketTime", key -> MwLog.log(key, time));
         }
         
         void updateConnectionStatus() {
@@ -374,14 +380,14 @@ public class ProxyServerThread extends Thread {
             try {
                 receive_envelope_.clearQuick().mergeFrom(receive_source_);
             } catch (IOException e) {
-                logLater("Proxy/DroppedPacket",
+                logLater(LOG_KEY + "DroppedPacket",
                         key -> MwLog.log(key, "malformed envelope from " + client_key));
                 return false;
             }
             if (receive_envelope_.getProtocolVersion() != PROTOCOL_VERSION) {
                 String reason = "protocol_version " + receive_envelope_.getProtocolVersion()
                         + " from " + client_key + " (expected " + PROTOCOL_VERSION + ")";
-                logLater("Proxy/DroppedPacket", key -> MwLog.log(key, reason));
+                logLater(LOG_KEY + "DroppedPacket", key -> MwLog.log(key, reason));
                 return false;
             }
             
@@ -715,7 +721,7 @@ public class ProxyServerThread extends Thread {
             tag_solutions_inputs_.tagIds = tagIds;
         }
 
-        Logger.processInputs("Proxy/TagSolutions", tag_solutions_inputs_);
+        Logger.processInputs("Vision/TagSolutions", tag_solutions_inputs_);
 
         int n = tag_solutions_inputs_.timestamps.length;
         List<TagSolutionData> result = new ArrayList<>(n);

@@ -3,6 +3,7 @@ package com.marswars.mechanisms;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.configs.SlotConfigs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.configs.TalonFXSConfiguration;
 import com.ctre.phoenix6.configs.TalonFXSConfigurator;
@@ -15,11 +16,15 @@ import com.ctre.phoenix6.signals.MotorArrangementValue;
 
 import org.wpilib.framework.RobotBase;
 
+import com.marswars.logging.MwLog;
 import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.subsystem.SubsystemIoBase;
+import com.marswars.util.TunablePid;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 import java.util.function.Function;
 
 /**
@@ -50,7 +55,8 @@ public abstract class MechBase implements SubsystemIoBase {
     /**
      * Creates a new mechanism base with a specified mechanism name
      * @param logging_prefix the logging prefix for this mechanism
-     * @param mech_name the name of the mechanism (used for mutliple instances of the same mech)
+     * @param mech_name the name of the mechanism (used for mutliple instances of the same mech).
+     *     Empty logs straight under the prefix, for a mechanism that is the whole subsystem.
      */
     public MechBase(String logging_prefix, String mech_name) {
         // Identify the mecahnism name
@@ -77,6 +83,9 @@ public abstract class MechBase implements SubsystemIoBase {
      * @return the logging key
      */
     public String getLoggingKey() {
+        if (mech_name_.isEmpty()) {
+            return logging_prefix_;
+        }
         return logging_prefix_ + mech_name_ + "/";
     }
 
@@ -187,6 +196,40 @@ public abstract class MechBase implements SubsystemIoBase {
             List<MotorConfig> motor_configs, double sensor_to_mech_ratio) {
         return configMotors(motor_configs, sensor_to_mech_ratio, null);
     }
+
+    /**
+     * Publishes tunable gains and setpoints for the control modes this mechanism uses: those with
+     * a non-zero gain in its config. To tune a new mode from the dashboard, first give it a small
+     * gain in the constants. Duty cycle is always published, and last, so the mechanism starts in
+     * duty cycle mode at 0.
+     *
+     * @param modes the closed-loop modes the mechanism supports
+     * @param duty_cycle_setpoint sets the duty cycle target
+     */
+    protected void publishTunables(List<TunableMode> modes, DoubleConsumer duty_cycle_setpoint) {
+        for (TunableMode mode : modes) {
+            if (TunablePid.hasGains(mode.gains())) {
+                String key = getLoggingKey() + mode.name() + "Gains";
+                mode.publish_gains().accept(key);
+                MwLog.tunable(key + "/Setpoint", 0.0, mode.setpoint());
+            }
+        }
+        MwLog.tunable(getLoggingKey() + "DutyCycle/Setpoint", 0.0, duty_cycle_setpoint);
+    }
+
+    /**
+     * A closed-loop control mode that can be tuned from the dashboard.
+     *
+     * @param name Position, Velocity or Current
+     * @param gains the configured gains
+     * @param publish_gains publishes the gains as tunables under the key it is given
+     * @param setpoint sets the mode's target
+     */
+    protected record TunableMode(
+            String name,
+            SlotConfigs gains,
+            Consumer<String> publish_gains,
+            DoubleConsumer setpoint) {}
 
     /**
      * Applies the given current limits to each of the provided motors.

@@ -64,7 +64,7 @@ public abstract class Module extends MechBase {
             String logging_prefix,
             int index,
             SwerveModuleConfig config) {
-        super(logging_prefix + "/Module" + Integer.toString(index));
+        super(logging_prefix, "Module" + index);
 
         this.module_index_ = index;
         this.config_ = config;

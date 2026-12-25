@@ -69,6 +69,7 @@ public class PhoenixOdometryThread extends Thread {
     private final SwerveSamplesInputsAutoLogged swerve_samples_inputs_ = new SwerveSamplesInputsAutoLogged();
     private final double ODOMETRY_FREQUENCY;
     private final String bus_name_;
+    private final String samples_key_;
     private final double wheel_circumference_m_;
 
     private static PhoenixOdometryThread instance = null;
@@ -78,12 +79,14 @@ public class PhoenixOdometryThread extends Thread {
      *
      * @param bus_name The CAN bus name the Phoenix devices are on
      * @param wheel_radius_m The wheel radius in meters
+     * @param logging_prefix The swerve subsystem's logging prefix
      */
-    public static void configure(String bus_name, double wheel_radius_m) {
+    public static void configure(
+            String bus_name, double wheel_radius_m, String logging_prefix) {
         if (instance != null) {
             DriverStationErrors.reportWarning("PhoenixOdometryThread already configured!", false);
         }
-        instance = new PhoenixOdometryThread(bus_name, wheel_radius_m);
+        instance = new PhoenixOdometryThread(bus_name, wheel_radius_m, logging_prefix);
     }
 
     /**
@@ -100,11 +103,13 @@ public class PhoenixOdometryThread extends Thread {
         return instance;
     }
 
-    private PhoenixOdometryThread(String bus_name, double wheel_radius_m) {
+    private PhoenixOdometryThread(
+            String bus_name, double wheel_radius_m, String logging_prefix) {
         setName("PhoenixOdometryThread");
         setDaemon(true);
 
         bus_name_ = bus_name;
+        samples_key_ = logging_prefix + "OdometrySamples";
         wheel_circumference_m_ = 2.0 * Math.PI * wheel_radius_m;
 
         // Determine if using CAN FD bus
@@ -340,7 +345,7 @@ public class PhoenixOdometryThread extends Thread {
             }
         }
 
-        Logger.processInputs("Odometry/SwerveSamples", swerve_samples_inputs_);
+        Logger.processInputs(samples_key_, swerve_samples_inputs_);
 
         int num_samples = swerve_samples_inputs_.timestamps.length;
         List<SwerveMeasurement> swerveSamples = new ArrayList<>(num_samples);

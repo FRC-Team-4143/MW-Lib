@@ -197,20 +197,20 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
 
         TunablePid.create(getSubsystemKey() + "TractorBeam/Gains", tractor_beam_controller_);
         TunablePid.create(
-                getSubsystemKey() + "ChoreoPath/Translation/Gains",
+                getSubsystemKey() + "Choreo/Translation/Gains",
                 choreo_x_controller_,
                 choreo_y_controller_);
         TunablePid.create(
-                getSubsystemKey() + "ChoreoPath/Rotation/Gains", choreo_theta_controller_);
+                getSubsystemKey() + "Choreo/Rotation/Gains", choreo_theta_controller_);
         TunablePid.create(
                 getSubsystemKey() + "RotationLock/Gains",
                 field_centric_rotation_lock_request_.HeadingController);
         MwLog.tunable(
-                getSubsystemKey() + "VelocityScalar",
+                getSubsystemKey() + "Driver/VelocityScalar",
                 tele_op_velocity_scalar_,
                 this::setTeleOpVelocityScalar);
         MwLog.tunable(
-                getSubsystemKey() + "VelocityRLScalar",
+                getSubsystemKey() + "Driver/VelocityRateLimitScalar",
                 tele_op_velocity_rl_scalar_,
                 this::setTeleOpVelocityRateLimitScalar);
     }
@@ -378,7 +378,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         }
         // Set state static request parameters
         swerve_mech_.setChassisRequestParameters(getFieldPose(), operator_forward_direction_);
-        MwLog.log(getSubsystemKey() + "DesiredChassisSpeeds", desired_chassis_speeds_);
+        MwLog.log(getSubsystemKey() + "Chassis/Desired", desired_chassis_speeds_);
     }
 
     private void logRotationLock() {
@@ -386,7 +386,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 getSubsystemKey() + "RotationLock/Rotation",
                 desired_rotation_lock_rot_.getRadians(),
                 Radians);
-        MwLog.log(getSubsystemKey() + "RotationLock/COR", desired_rotation_lock_cor_);
+        MwLog.log(getSubsystemKey() + "RotationLock/CenterOfRotation", desired_rotation_lock_cor_);
     }
 
     // ------------------------------------------------
@@ -478,9 +478,9 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
 
         if (choreo_sample_to_apply_.isPresent()) {
             SwerveSample sample = choreo_sample_to_apply_.get();
-            MwLog.log(getSubsystemKey() + "Choreo/sample/DesiredPose", sample.getPose());
+            MwLog.log(getSubsystemKey() + "Choreo/Sample/Pose", sample.getPose());
             MwLog.log(
-                    getSubsystemKey() + "Choreo/sample/DesiredChassisSpeeds",
+                    getSubsystemKey() + "Choreo/Sample/Velocities",
                     sample.getChassisSpeeds());
 
             ChassisVelocities target_speeds = sample.getChassisSpeeds();
@@ -514,11 +514,11 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
             // Generate new pose with overridden rotation
             Pose2d overridden_pose =
                     new Pose2d(sample.getPose().getTranslation(), desired_rotation_lock_rot_);
-            MwLog.log(getSubsystemKey() + "Choreo/sample/DesiredPose", overridden_pose);
+            MwLog.log(getSubsystemKey() + "Choreo/Sample/Pose", overridden_pose);
             // Generate new chassis speeds with overridden rotation speed
             ChassisVelocities overridden_speeds = sample.getChassisSpeeds();
             overridden_speeds.omega = 0.0;
-            MwLog.log(getSubsystemKey() + "Choreo/sample/DesiredChassisSpeeds", overridden_speeds);
+            MwLog.log(getSubsystemKey() + "Choreo/Sample/Velocities", overridden_speeds);
 
             ChassisVelocities target_speeds = overridden_speeds;
             target_speeds.vx +=
@@ -785,7 +785,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 -MathUtil.applyDeadband(
                         driver_inputs_.right_x().getAsDouble(), CONSTANTS.CONTROLLER_DEADBAND);
         MwLog.log(
-                getSubsystemKey() + "JoystickRaw",
+                getSubsystemKey() + "Driver/JoystickRaw",
                 new ChassisVelocities(x_magnitude, y_magnitude, angular_magnitude));
 
         // Calculate base inputs as velocities (apply scalar)
@@ -798,7 +798,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         y_magnitude = y_tele_op_velocity_slew_limiter_.calculate(y_magnitude);
 
         ChassisVelocities speeds = new ChassisVelocities(x_magnitude, y_magnitude, angular_magnitude);
-        MwLog.log(getSubsystemKey() + "JoystickFiltered", speeds);
+        MwLog.log(getSubsystemKey() + "Driver/JoystickFiltered", speeds);
         return speeds;
     }
 
@@ -827,7 +827,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                         x_magnitude * CONSTANTS.MAX_CRAWL_RATE,
                         y_magnitude * CONSTANTS.MAX_CRAWL_RATE,
                         angular_magnitude * CONSTANTS.MAX_ANGULAR_RATE);
-        MwLog.log(getSubsystemKey() + "RequestedChassisSpeeds", speeds);
+        MwLog.log(getSubsystemKey() + "Driver/PovRequest", speeds);
         return speeds;
     }
 
@@ -848,7 +848,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     public void setOperatorForwardDirection(Rotation2d heading) {
         operator_forward_direction_ = heading;
         MwLog.log(
-                getSubsystemKey() + "OperatorForwardDirection",
+                getSubsystemKey() + "Driver/Forward",
                 operator_forward_direction_.getDegrees(),
                 Degrees);
     }

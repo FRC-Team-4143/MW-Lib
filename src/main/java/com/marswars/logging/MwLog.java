@@ -60,7 +60,8 @@ public final class MwLog {
 
     // Tunable registry — AdvantageKit logs and replays the values (its tunable backend);
     // we only need to detect value changes and invoke the consumer.
-    private record TunableEntry(TunableDouble number, double[] last, DoubleConsumer consumer) {}
+    private record TunableEntry(
+            String key, TunableDouble number, double[] last, DoubleConsumer consumer) {}
     private static final List<TunableEntry> tunables_ = new ArrayList<>();
 
     // time()/timeEnd() registry
@@ -89,6 +90,16 @@ public final class MwLog {
     // -------------------------------------------------------------------------
     // Lifecycle
     // -------------------------------------------------------------------------
+
+    /** For {@link LogKeyAudit}: makes {@link #init} do nothing, so a test writes no log files. */
+    static synchronized void skipInit() {
+        initialized_ = true;
+    }
+
+    /** The key of every tunable registered so far. */
+    static List<String> tunableKeys() {
+        return tunables_.stream().map(TunableEntry::key).toList();
+    }
 
     /** Idempotent. Sets up data receivers and calls Logger.start(). */
     public static synchronized void init(Object buildConstants) {
@@ -259,7 +270,7 @@ public final class MwLog {
         TunableDouble number = Tunables.addDouble("/Tuning/" + key, defaultValue);
         // Use a single-element array so the lambda can capture a mutable reference
         double[] last = {defaultValue};
-        tunables_.add(new TunableEntry(number, last, onChange));
+        tunables_.add(new TunableEntry(key, number, last, onChange));
         onChange.accept(defaultValue);
     }
 

@@ -5,11 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import com.marswars.auto.ChoreoTrajectory;
-import com.marswars.swerve_lib.module.ModuleType;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.simulation.SimHooks;
 import java.util.List;
 import java.util.Optional;
@@ -20,47 +18,18 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Exercises the {@link MwSwerveSubsystem} state machine against real (simulated) Phoenix devices.
- * One subsystem is shared by every test because SwerveMech registers its devices with the
- * PhoenixOdometryThread singleton; each test drives it back to IDLE first.
+ * One subsystem is shared by every test (see {@link SharedTestSwerve}); each test drives it back to
+ * IDLE first.
  */
 class MwSwerveSubsystemTest {
 
-  private static class TestSwerveConstants extends MwSwerveConstants {
-    private final SwerveDriveConfig config =
-        SwerveDriveConfig.builder()
-            .moduleType(ModuleType.getModuleType("MK4I-L2"))
-            .wheelRadius(0.05)
-            .speedAt12V(5.0)
-            .frontLeft(1, 2, 0, new Translation2d(0.3, 0.3))
-            .frontRight(3, 4, 1, new Translation2d(0.3, -0.3))
-            .backLeft(5, 6, 2, new Translation2d(-0.3, 0.3))
-            .backRight(7, 8, 3, new Translation2d(-0.3, -0.3))
-            .build();
-
-    @Override
-    public SwerveDriveConfig getDriveConfig() {
-      return config;
-    }
-  }
-
-  private static class TestSwerveSubsystem extends MwSwerveSubsystem<TestSwerveConstants> {
-    TestSwerveSubsystem() {
-      super(
-          new TestSwerveConstants(),
-          () -> pose,
-          new SwerveDriverInputs(() -> 0.0, () -> 0.0, () -> 0.0, () -> pov));
-    }
-  }
-
-  private static Pose2d pose = Pose2d.ZERO;
-  private static Optional<Rotation2d> pov = Optional.empty();
-  private static TestSwerveSubsystem swerve;
+  private static SharedTestSwerve.SwerveSubsystem swerve;
 
   @BeforeAll
   static void setUp() {
     assertTrue(HAL.initialize());
     SimHooks.pauseTiming();
-    swerve = new TestSwerveSubsystem();
+    swerve = SharedTestSwerve.get();
   }
 
   @AfterAll
@@ -70,8 +39,8 @@ class MwSwerveSubsystemTest {
 
   @BeforeEach
   void resetToIdle() {
-    pose = Pose2d.ZERO;
-    pov = Optional.empty();
+    SharedTestSwerve.pose = Pose2d.ZERO;
+    SharedTestSwerve.pov = Optional.empty();
     tick(SwerveStates.IDLE);
   }
 
@@ -107,11 +76,11 @@ class MwSwerveSubsystemTest {
 
   @Test
   void holdingPovForcesCrawl() {
-    pov = Optional.of(Rotation2d.CCW_PI_2);
+    SharedTestSwerve.pov = Optional.of(Rotation2d.CCW_PI_2);
     tick(SwerveStates.FIELD_CENTRIC_ROTATION_LOCK);
     assertEquals(SwerveStates.CRAWL_FIELD_CENTRIC_ROTATION_LOCK, swerve.getSystemState());
 
-    pov = Optional.empty();
+    SharedTestSwerve.pov = Optional.empty();
     tick(SwerveStates.FIELD_CENTRIC_ROTATION_LOCK);
     assertEquals(SwerveStates.FIELD_CENTRIC_ROTATION_LOCK, swerve.getSystemState());
   }
@@ -152,14 +121,14 @@ class MwSwerveSubsystemTest {
     swerve.setDesiredTractorBeamPose(new Pose2d(0.0, 2.0, Rotation2d.ZERO));
     tick(SwerveStates.TRACTOR_BEAM);
     var speeds = swerve.getDesiredChassisSpeeds();
-    TestSwerveConstants constants = new TestSwerveConstants();
+    var constants = new SharedTestSwerve.TestSwerveConstants();
     double expected =
         constants.TRACTOR_BEAM_STATIC_FRICTION_CONSTANT * constants.MAX_TRANSLATION_RATE;
     assertEquals(0.0, speeds.vx, 1e-9);
     assertEquals(expected, speeds.vy, 1e-9);
     assertFalse(swerve.isAtTractorBeamSetpoint());
 
-    pose = new Pose2d(0.0, 2.0, Rotation2d.ZERO);
+    SharedTestSwerve.pose = new Pose2d(0.0, 2.0, Rotation2d.ZERO);
     assertTrue(swerve.isAtTractorBeamSetpoint());
   }
 }

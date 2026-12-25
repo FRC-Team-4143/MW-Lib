@@ -16,7 +16,6 @@ public abstract class Gyro implements SubsystemIoBase {
     private final Alert gyroDisconnectedAlert;
     private final Debouncer connection_debouncer_ = new Debouncer(0.5);
 
-    private final String gyro_name_;
     private String logging_prefix_;
 
     protected final boolean IS_SIM;
@@ -24,14 +23,6 @@ public abstract class Gyro implements SubsystemIoBase {
     protected final GyroInputsAutoLogged inputs_ = new GyroInputsAutoLogged();
 
     public Gyro(String logging_prefix) {
-        // Identify the mecahnism name
-        String name = this.getClass().getSimpleName();
-        name = name.substring(name.lastIndexOf('.') + 1);
-        if (name.endsWith("Gyro")) {
-            name = name.substring(0, name.length() - "Gyro".length());
-        }
-        gyro_name_ = name;
-
         // identiy if we are in simulation
         IS_SIM = RobotBase.isSimulation();
         setLoggingPrefix(logging_prefix);
@@ -45,12 +36,12 @@ public abstract class Gyro implements SubsystemIoBase {
     }
 
     /**
-     * Get the logging key for this mechanism
+     * Get the logging key for this gyro. It doesn't name the hardware, so layouts survive a swap.
      *
      * @return the logging key
      */
     public String getLoggingKey() {
-        return logging_prefix_ + gyro_name_ + "/";
+        return logging_prefix_ + "Gyro/";
     }
 
     @Override

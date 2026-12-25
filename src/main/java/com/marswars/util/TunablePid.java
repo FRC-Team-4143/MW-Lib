@@ -94,5 +94,19 @@ public class TunablePid {
                     key + "/kD", controller.getD(), newD -> controller.setD(newD));
         }
 
+    /**
+     * @param gains a motor controller's gains for one slot
+     * @return true if any gain is set, meaning the slot is in use
+     */
+    public static boolean hasGains(SlotConfigs gains) {
+        return gains.kP != 0.0
+                || gains.kI != 0.0
+                || gains.kD != 0.0
+                || gains.kS != 0.0
+                || gains.kV != 0.0
+                || gains.kA != 0.0
+                || gains.kG != 0.0;
+    }
+
     private TunablePid() {}
 }

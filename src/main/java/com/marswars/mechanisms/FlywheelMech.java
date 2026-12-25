@@ -219,17 +219,19 @@ public class FlywheelMech extends MechBase {
         current_pid_ = new PIDController(slot2Configs.kP, slot2Configs.kI, slot2Configs.kD);
         current_filter_ = LinearFilter.singlePoleIIR(0.1, 0.02);
 
-        TunablePid.create(
-                getLoggingKey() + "VelocityGains",
-                this::configVelocitySlot,
-                slot1Config);
-        MwLog.tunable(
-                getLoggingKey() + "VelocityGains/Setpoint", 0.0, (val) -> setTargetVelocity(val));
-        MwLog.tunable(
-                getLoggingKey() + "DutyCycle/Setpoint", 0.0, (val) -> setTargetDutyCycle(val));
-        TunablePid.create(getLoggingKey() + "CurrentGains", current_pid_);
-        MwLog.tunable(
-                getLoggingKey() + "CurrentGains/Setpoint", 0.0, (val) -> setTargetCurrent(val));
+        publishTunables(
+                List.of(
+                        new TunableMode(
+                                "Velocity",
+                                slot1Config,
+                                key -> TunablePid.create(key, this::configVelocitySlot, slot1Config),
+                                this::setTargetVelocity),
+                        new TunableMode(
+                                "Current",
+                                slot2Configs,
+                                key -> TunablePid.create(key, current_pid_),
+                                this::setTargetCurrent)),
+                this::setTargetDutyCycle);
     }
 
     /** {@inheritDoc} */

@@ -99,12 +99,13 @@ public class SwerveMech extends MechBase {
     public SwerveMech(
         String logging_prefix,
         SwerveDriveConfig config) {
-        super(logging_prefix);
+        super(logging_prefix, "");
 
         // Configure the odom thread
         PhoenixOdometryThread.configure(
                 config.FL_MODULE_CONSTANTS.drive_motor_config.canbus_name,
-                config.FL_MODULE_CONSTANTS.wheel_radius_m);
+                config.FL_MODULE_CONSTANTS.wheel_radius_m,
+                logging_prefix);
 
         modules_[0] =
                 new ModuleTalonFX(
@@ -135,10 +136,14 @@ public class SwerveMech extends MechBase {
         // Start odometry thread
         PhoenixOdometryThread.getInstance().start();
 
-        TunablePid.create(
-                getLoggingKey() + "Drive/PositionGains",
-                this::setDrivePositionGains,
-                SlotConfigs.from(config.FL_MODULE_CONSTANTS.drive_motor_config.getAsFXConfig().Slot0));
+        SlotConfigs drive_position_gains =
+                SlotConfigs.from(config.FL_MODULE_CONSTANTS.drive_motor_config.getAsFXConfig().Slot0);
+        if (TunablePid.hasGains(drive_position_gains)) {
+            TunablePid.create(
+                    getLoggingKey() + "Drive/PositionGains",
+                    this::setDrivePositionGains,
+                    drive_position_gains);
+        }
         TunablePid.create(
                 getLoggingKey() + "Drive/VelocityGains",
                 this::setDriveVelocityGains,
@@ -149,7 +154,7 @@ public class SwerveMech extends MechBase {
                 SlotConfigs.from(config.FL_MODULE_CONSTANTS.steer_motor_config.getAsFXConfig().Slot0));
 
         MwLog.tunable(
-                getLoggingKey() + "SkidRange",
+                getLoggingKey() + "Chassis/SkidRange",
                 config.SKID_DETECTION_RANGE,
                 (newRange) -> skid_range_ = newRange);
 
@@ -246,18 +251,16 @@ public class SwerveMech extends MechBase {
     /** {@inheritDoc} */
     @Override
     public void logData() {
-        MwLog.log(getLoggingKey() + "ModuleStates/Current", current_module_states_);
-        MwLog.log(getLoggingKey() + "ModuleStates/Setpoint", setpoint_module_states_);
-        MwLog.log(getLoggingKey() + "ModulePositions", module_positions_);
-        MwLog.log(getLoggingKey() + "ModuleDeltas", module_deltas);
-        MwLog.log(getLoggingKey() + "LastModulePositions", last_module_positions_);
-        MwLog.log(getLoggingKey() + "ChassisVelocities/Current", current_chassis_speeds_);
-        MwLog.log(getLoggingKey() + "ChassisVelocities/Setpoint", setpoint_chassis_speeds_);
-        MwLog.log(getLoggingKey() + "ChassisYaw", yaw_);
-        MwLog.log(getLoggingKey() + "ChassisRotation", getGyroRotation());
-        MwLog.log(getLoggingKey() + "IsSkidding", isSkidding());
+        MwLog.log(getLoggingKey() + "Modules/Measured", current_module_states_);
+        MwLog.log(getLoggingKey() + "Modules/Setpoint", setpoint_module_states_);
+        MwLog.log(getLoggingKey() + "Modules/Positions", module_positions_);
+        MwLog.log(getLoggingKey() + "Chassis/Measured", current_chassis_speeds_);
+        MwLog.log(getLoggingKey() + "Chassis/Setpoint", setpoint_chassis_speeds_);
+        MwLog.log(getLoggingKey() + "Chassis/Yaw", yaw_);
+        MwLog.log(getLoggingKey() + "Chassis/Rotation", getGyroRotation());
+        MwLog.log(getLoggingKey() + "Chassis/IsSkidding", isSkidding());
         MwLog.log(
-                getLoggingKey() + "CurrentRequestType", current_request_.getClass().getSimpleName());
+                getLoggingKey() + "Chassis/RequestType", current_request_.getClass().getSimpleName());
     }
 
     /**
