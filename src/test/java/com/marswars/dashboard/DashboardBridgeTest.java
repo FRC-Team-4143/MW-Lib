@@ -2,10 +2,11 @@ package com.marswars.dashboard;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.networktables.IntegerPublisher;
-import edu.wpi.first.networktables.IntegerSubscriber;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.PubSubOption;
+import org.littletonrobotics.junction.LogTable;
+import org.wpilib.networktables.IntegerPublisher;
+import org.wpilib.networktables.IntegerSubscriber;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.PubSubOption;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +58,7 @@ public class DashboardBridgeTest {
         IntegerPublisher dashboardSide =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
 
         dashboardSide.set(7);
         nt_.flushLocal();
@@ -73,7 +74,7 @@ public class DashboardBridgeTest {
         var dashboardSide =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getBooleanTopic(BIDI_BOOL.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
 
         dashboardSide.set(true);
         nt_.flushLocal();
@@ -89,7 +90,7 @@ public class DashboardBridgeTest {
         IntegerPublisher dashboardSide =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
 
         dashboardSide.set(3);
         nt_.flushLocal();
@@ -114,7 +115,7 @@ public class DashboardBridgeTest {
         IntegerSubscriber dashboardSide =
                 nt_.getTable(CONFIG.toDashboardTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .subscribe(-1, PubSubOption.keepDuplicates(true));
+                        .subscribe(-1, PubSubOption.KEEP_DUPLICATES);
 
         bridge.set(BIDI_INT, 5);
         nt_.flushLocal();
@@ -166,13 +167,13 @@ public class DashboardBridgeTest {
         IntegerSubscriber dashboardSide =
                 nt_.getTable(CONFIG.toDashboardTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .subscribe(-1, PubSubOption.keepDuplicates(true));
+                        .subscribe(-1, PubSubOption.KEEP_DUPLICATES);
 
         // 1. Simulate the dashboard publishing a value on ToRobot.
         IntegerPublisher fromDashboard =
                 nt_.getTable(CONFIG.toRobotTable())
                         .getIntegerTopic(BIDI_INT.name())
-                        .publish(PubSubOption.keepDuplicates(true));
+                        .publish(PubSubOption.KEEP_DUPLICATES);
         fromDashboard.set(9);
         nt_.flushLocal();
 
@@ -192,5 +193,33 @@ public class DashboardBridgeTest {
                 1,
                 dashboardSide.readQueue().length,
                 "echoing a just-received value must still publish, not be suppressed as unchanged");
+    }
+
+    @Test
+    public void dashboardChangesSurviveALogRoundTrip() {
+        DashboardBridge robot = newBridge(BIDI_INT, BIDI_BOOL);
+        nt_.getTable(CONFIG.toRobotTable()).getIntegerTopic(BIDI_INT.name()).publish().set(7);
+        nt_.getTable(CONFIG.toRobotTable()).getBooleanTopic(BIDI_BOOL.name()).publish().set(true);
+        robot.readInputs();
+        LogTable log = new LogTable(0);
+        robot.inputs_.toLog(log);
+
+        // The replayed robot has no dashboard, only the log
+        DashboardBridge replay = newBridge(OUTPUT_BOOL, BIDI_BOOL, BIDI_INT);
+        replay.inputs_.fromLog(log);
+
+        assertEquals(7, replay.getIntIfChanged(BIDI_INT).orElseThrow());
+        assertTrue(replay.getBoolIfChanged(BIDI_BOOL).orElseThrow());
+    }
+
+    @Test
+    public void quietLoopReplaysAsNoChange() {
+        LogTable log = new LogTable(0);
+        newBridge(BIDI_INT).inputs_.toLog(log);
+
+        DashboardBridge replay = newBridge(BIDI_INT);
+        replay.inputs_.fromLog(log);
+
+        assertTrue(replay.getIntIfChanged(BIDI_INT).isEmpty());
     }
 }

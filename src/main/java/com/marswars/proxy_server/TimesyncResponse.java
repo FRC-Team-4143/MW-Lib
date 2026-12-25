@@ -4,8 +4,8 @@ import com.marswars.proxy_server.proto.EnvelopeProto;
 import com.marswars.proxy_server.proto.TimesyncProto;
 import us.hebi.quickbuf.InvalidProtocolBufferException;
 
-import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.RobotController;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.system.RobotController;
 
 /**
  * Packet handler for time synchronization responses.
@@ -91,10 +91,11 @@ public abstract class TimesyncResponse implements Packet {
      * @return TimesyncResponseData with current server timestamps
      */
     public static TimesyncResponseData createResponse(TimesyncRequest.TimesyncRequestData request) {
-        // Get current system time for server timestamps
-        long currentTime = RobotController.getFPGATime();
-        int serverTimeSeconds = (int) (currentTime / 1e6);
-        int serverTimeNanoseconds = (int) ((currentTime % 1e6) * 1e3);
+        // The real clock in nanoseconds: this runs on the proxy thread, and the camera times it
+        // sets are compared with odometry times from the same clock
+        long currentTime = RobotController.getMonotonicTime();
+        int serverTimeSeconds = (int) (currentTime / 1_000_000_000L);
+        int serverTimeNanoseconds = (int) (currentTime % 1_000_000_000L);
         
         // Use same timestamp for both receive and send for simplicity
         return new TimesyncResponseData(

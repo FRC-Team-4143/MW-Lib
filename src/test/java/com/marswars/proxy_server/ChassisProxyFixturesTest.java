@@ -11,6 +11,7 @@ import com.marswars.proxy_server.proto.TagSolutionProto;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import us.hebi.quickbuf.ProtoSource;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -152,7 +153,7 @@ public class ChassisProxyFixturesTest {
         msg.getMutableStamp().setSec(513).setNanosec(20000000);
         double[][] modules = {{1.0, 0.0}, {1.5, 0.5}, {-2.0, -0.5}, {0.25, 3.0}};
         for (double[] module : modules) {
-            ModuleStatesProto.SwerveModuleState state = ModuleStatesProto.SwerveModuleState.newInstance().setSpeedMps(module[0]);
+            ModuleStatesProto.SwerveModuleVelocity state = ModuleStatesProto.SwerveModuleVelocity.newInstance().setSpeedMps(module[0]);
             if (module[1] != 0.0) {
                 state.setAngleRad(module[1]);
             }
@@ -162,7 +163,7 @@ public class ChassisProxyFixturesTest {
 
         StatesPacket.ModuleStatesData data = StatesPacket.fromProto(decoded.getModuleStates());
         assertEquals(4, data.moduleStates.length);
-        assertEquals(-2.0, data.moduleStates[2].speedMetersPerSecond);
+        assertEquals(-2.0, data.moduleStates[2].velocity);
         assertEquals(-0.5, data.moduleStates[2].angle.getRadians(), 1e-12);
     }
 
@@ -182,5 +183,26 @@ public class ChassisProxyFixturesTest {
         EnvelopeProto.Envelope expected = envelope();
         expected.getMutableAutoSnapshot().setEventName("auto_start").setStart(true);
         assertMatchesFixture("auto_snapshot", expected);
+    }
+
+    /** The receive loop reuses one envelope, so a field the next packet leaves out must read as its default. */
+    @Test
+    public void reusedEnvelopeKeepsNothingFromTheLastPacket() throws IOException {
+        EnvelopeProto.Envelope first = envelope();
+        first.getMutablePieceDetections().setCameraSerial("40123456").getMutableDetections().next()
+                .setClassId(1).setThetaXRad(0.5);
+        EnvelopeProto.Envelope second = EnvelopeProto.Envelope.newInstance();
+        second.getMutablePieceDetections().getMutableDetections().next();
+
+        EnvelopeProto.Envelope reused = EnvelopeProto.Envelope.newInstance();
+        ProxyServerThread.parseEnvelope(reused, ProtoSource.newInstance(first.toByteArray()));
+        assertEquals(1, reused.getPieceDetections().getDetections().get(0).getClassId());
+
+        ProxyServerThread.parseEnvelope(reused, ProtoSource.newInstance(second.toByteArray()));
+        assertEquals(0, reused.getProtocolVersion());
+        assertEquals("", reused.getPieceDetections().getCameraSerial());
+        assertEquals(1, reused.getPieceDetections().getDetections().length());
+        assertEquals(0, reused.getPieceDetections().getDetections().get(0).getClassId());
+        assertEquals(0.0, reused.getPieceDetections().getDetections().get(0).getThetaXRad());
     }
 }

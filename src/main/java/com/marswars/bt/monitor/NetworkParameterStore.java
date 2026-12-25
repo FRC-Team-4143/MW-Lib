@@ -2,17 +2,19 @@ package com.marswars.bt.monitor;
 
 import com.marswars.bt.core.ParameterStore;
 import com.marswars.bt.core.PortInfo;
+import com.marswars.bt.core.PortType;
 import java.util.HashMap;
 import java.util.Map;
-import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
-import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
-import org.littletonrobotics.junction.networktables.LoggedNetworkString;
+import org.wpilib.tunable.Tunable;
+import org.wpilib.tunable.TunableBoolean;
+import org.wpilib.tunable.TunableDouble;
+import org.wpilib.tunable.Tunables;
 
 /**
  * Tree parameters as dashboard-editable NetworkTables entries under {@code /Tuning/<key>} (the same
  * place as {@code MwLog.tunable}). Numbers ({@code int}, {@code double}) become number entries,
- * {@code bool} a boolean entry, anything else a string entry. They are AdvantageKit network inputs,
- * so edits are logged and replay identically. Values do not persist across reboots: copy settled
+ * {@code bool} a boolean entry, anything else a string entry. They are WPILib tunables,
+ * which AdvantageKit records, so edits are logged and replay identically. Values do not persist across reboots: copy settled
  * values back into the XML default.
  *
  * <p>When a reloaded XML changes a parameter's default, the entry follows the new default unless
@@ -34,8 +36,7 @@ public final class NetworkParameterStore implements ParameterStore {
             entries_.put(key, entry);
         } else if (!entry.defaultValue().equals(def)) {
             // XML default edited and reloaded: follow it unless the value was tuned.
-            followDefault(PREFIX + key, port, entry.defaultValue(), def);
-            setDefault(entry.input(), port, def);
+            followDefault(entry.input(), port, entry.defaultValue(), def);
             entry = new Entry(entry.input(), def);
             entries_.put(key, entry);
         }
@@ -44,56 +45,38 @@ public final class NetworkParameterStore implements ParameterStore {
 
     private static Object create(String path, PortInfo port, String def) {
         return switch (port.type()) {
-            case INT, DOUBLE -> new LoggedNetworkNumber(path, number(port, def));
-            case BOOLEAN -> new LoggedNetworkBoolean(path, Boolean.TRUE.equals(ParameterStore.typed(port, def)));
-            default -> new LoggedNetworkString(path, def);
+            case INT, DOUBLE -> Tunables.addDouble(path, number(port, def));
+            case BOOLEAN -> Tunables.addBoolean(path, bool(port, def));
+            default -> Tunables.addValue(path, def);
         };
     }
 
-    private static void followDefault(String path, PortInfo port, String oldDef, String def) {
-        var entry = edu.wpi.first.networktables.NetworkTableInstance.getDefault().getEntry(path);
-        switch (port.type()) {
-            case INT, DOUBLE -> {
-                if (entry.getDouble(Double.NaN) == number(port, oldDef)) {
-                    entry.setDouble(number(port, def));
-                }
-            }
-            case BOOLEAN -> {
-                boolean old = Boolean.TRUE.equals(ParameterStore.typed(port, oldDef));
-                if (entry.getBoolean(!old) == old) {
-                    entry.setBoolean(Boolean.TRUE.equals(ParameterStore.typed(port, def)));
-                }
-            }
-            default -> {
-                if (oldDef.equals(entry.getString(null))) {
-                    entry.setString(def);
-                }
-            }
-        }
-    }
-
-    private static void setDefault(Object input, PortInfo port, String def) {
-        if (input instanceof LoggedNetworkNumber n) {
-            n.setDefault(number(port, def));
-        } else if (input instanceof LoggedNetworkBoolean b) {
-            b.setDefault(Boolean.TRUE.equals(ParameterStore.typed(port, def)));
-        } else if (input instanceof LoggedNetworkString s) {
-            s.setDefault(def);
+    /** Moves an entry still at its old default to the new one; a tuned entry is left alone. */
+    private static void followDefault(Object input, PortInfo port, String oldDef, String def) {
+        switch (input) {
+            case TunableDouble n when n.get() == number(port, oldDef) -> n.set(number(port, def));
+            case TunableBoolean b when b.get() == bool(port, oldDef) -> b.set(bool(port, def));
+            case Tunable<?> s when oldDef.equals(s.get()) -> asString(s).set(def);
+            default -> {}
         }
     }
 
     private static Object read(Object input, PortInfo port) {
-        if (input instanceof LoggedNetworkNumber n) {
-            double v = n.get();
-            return switch (port.type()) {
-                case INT -> (int) Math.round(v);
-                default -> v;
-            };
-        }
-        if (input instanceof LoggedNetworkBoolean b) {
-            return b.get();
-        }
-        return ((LoggedNetworkString) input).get();
+        return switch (input) {
+            case TunableDouble n when port.type() == PortType.INT -> (int) Math.round(n.get());
+            case TunableDouble n -> n.get();
+            case TunableBoolean b -> b.get();
+            default -> asString(input).get();
+        };
+    }
+
+    @SuppressWarnings("unchecked") // create() only makes Tunable<String> for the other port types
+    private static Tunable<String> asString(Object input) {
+        return (Tunable<String>) input;
+    }
+
+    private static boolean bool(PortInfo port, String def) {
+        return Boolean.TRUE.equals(ParameterStore.typed(port, def));
     }
 
     private static double number(PortInfo port, String def) {

@@ -1,7 +1,7 @@
 package com.marswars.data_structures;
 
 import com.marswars.logging.MwLog;
-import edu.wpi.first.math.interpolation.InterpolatingDoubleTreeMap;
+import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 
 import java.util.TreeMap;
 

@@ -10,7 +10,7 @@ import com.marswars.bt.core.StatefulActionNode;
 import com.marswars.swerve_lib.MwSwerveSubsystem;
 import com.marswars.swerve_lib.SwerveStates;
 
-import edu.wpi.first.wpilibj.DataLogManager;
+import org.wpilib.system.DataLogManager;
 
 import java.util.List;
 import java.util.Objects;

@@ -1,7 +1,7 @@
 package com.marswars.swerve_lib;
 
 import com.marswars.subsystem.MwConstants;
-import edu.wpi.first.math.util.Units;
+import org.wpilib.math.util.UnitConversions;
 
 /**
  * Base constants for {@link MwSwerveSubsystem}. A robot's {@code SwerveConstants} extends this and
@@ -55,7 +55,7 @@ public abstract class MwSwerveConstants extends MwConstants {
     // CHOREO PATH FOLLOWING
     // =============================================================================
 
-    public double CHOREO_TRANSLATION_ERROR_MARGIN = Units.inchesToMeters(1.0);
+    public double CHOREO_TRANSLATION_ERROR_MARGIN = UnitConversions.inchesToMeters(1.0);
     public double CHOREO_VELOCITY_ERROR_MARGIN = 0.2;
     public double CHOREO_TRANSLATION_CONTROLLER_KP = 7.0;
     public double CHOREO_TRANSLATION_CONTROLLER_KI = 0.0;
@@ -70,7 +70,7 @@ public abstract class MwSwerveConstants extends MwConstants {
     // TRACTOR BEAM
     // =============================================================================
 
-    public double TRACTOR_BEAM_TRANSLATION_ERROR_MARGIN = Units.inchesToMeters(0.5);
+    public double TRACTOR_BEAM_TRANSLATION_ERROR_MARGIN = UnitConversions.inchesToMeters(0.5);
     /** Fraction of MAX_TRANSLATION_RATE added to overcome static friction near the target. */
     public double TRACTOR_BEAM_STATIC_FRICTION_CONSTANT = 0.1;
     public double TRACTOR_BEAM_CONTROLLER_KP = 0.0;

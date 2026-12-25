@@ -9,7 +9,7 @@ import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.swerve_lib.module.ModuleType;
 import com.marswars.swerve_lib.module.SwerveModuleConfig;
 import com.marswars.util.PhoenixUtil;
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation2d;
 
 /**
  * Immutable configuration container for a full swerve drivetrain.

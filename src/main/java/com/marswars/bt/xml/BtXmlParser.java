@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -77,7 +78,7 @@ public final class BtXmlParser {
 
     /** Parses a file; {@code <include>} paths resolve against the file's directory. */
     public static TreeSpec parse(Path file) {
-        return parseFile(file.toAbsolutePath().normalize(), new HashSet<>());
+        return parseFile(file.toAbsolutePath().normalize(), new Includes());
     }
 
     /** Sorted {@code *.xml} files directly in {@code dir} (empty if it is missing). */
@@ -110,11 +111,24 @@ public final class BtXmlParser {
 
     /** Parses XML text whose {@code <include>} paths resolve against {@code baseDir}. */
     public static TreeSpec parse(String xml, Path baseDir) {
-        return parseText(xml, baseDir, new HashSet<>(), true);
+        return parseText(xml, baseDir, new Includes(), true);
     }
 
-    private static TreeSpec parseFile(Path file, Set<Path> visited) {
-        if (!visited.add(file)) {
+    /** Files seen while parsing one document. */
+    private static final class Includes {
+        /** Files being parsed right now; meeting one again is a cycle. */
+        final Set<Path> open = new HashSet<>();
+
+        /** Finished files, so one that several files include is parsed once and shared. */
+        final Map<Path, TreeSpec> parsed = new HashMap<>();
+    }
+
+    private static TreeSpec parseFile(Path file, Includes includes) {
+        TreeSpec done = includes.parsed.get(file);
+        if (done != null) {
+            return done;
+        }
+        if (!includes.open.add(file)) {
             throw new BtXmlException("include cycle through " + file, 0);
         }
         String xml;
@@ -124,14 +138,18 @@ public final class BtXmlParser {
             throw new BtXmlException("cannot read " + file + ": " + e.getMessage(), 0, e);
         }
         try {
-            return parseText(xml, file.getParent(), visited, true);
+            TreeSpec spec = parseText(xml, file.getParent(), includes, true);
+            includes.open.remove(file);
+            includes.parsed.put(file, spec);
+            return spec;
         } catch (BtXmlException e) {
             throw new BtXmlException(file.getFileName() + ": " + e.getMessage(), 0, e);
         }
     }
 
-    private static TreeSpec parseText(String xml, Path baseDir, Set<Path> visited, boolean isMain) {
-        Handler handler = new Handler(baseDir, visited);
+    private static TreeSpec parseText(
+            String xml, Path baseDir, Includes includes, boolean isMain) {
+        Handler handler = new Handler(baseDir, includes);
         try {
             SAXParserFactory factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(false);
@@ -198,7 +216,7 @@ public final class BtXmlParser {
 
     private static final class Handler extends DefaultHandler {
         private final Path base_dir_;
-        private final Set<Path> visited_;
+        private final Includes includes_;
         private Locator locator_;
 
         private final Map<String, NodeSpec> trees_ = new LinkedHashMap<>();
@@ -222,9 +240,9 @@ public final class BtXmlParser {
         private StringBuilder description_text_ = null;
         private int depth_in_unknown_ = 0;
 
-        Handler(Path baseDir, Set<Path> visited) {
+        Handler(Path baseDir, Includes includes) {
             base_dir_ = baseDir;
-            visited_ = visited;
+            includes_ = includes;
         }
 
         @Override
@@ -328,14 +346,25 @@ public final class BtXmlParser {
             }
             Path base = base_dir_ != null ? base_dir_ : Path.of("").toAbsolutePath();
             Path target = base.resolve(path).toAbsolutePath().normalize();
-            TreeSpec included = parseFile(target, visited_);
+            TreeSpec included = parseFile(target, includes_);
             for (var entry : included.trees().entrySet()) {
-                if (trees_.putIfAbsent(entry.getKey(), entry.getValue()) != null) {
+                // The same tree object means the same file, reached through two includes
+                NodeSpec existing = trees_.putIfAbsent(entry.getKey(), entry.getValue());
+                if (existing != null && existing != entry.getValue()) {
                     throw error("included tree '" + entry.getKey() + "' is already defined");
                 }
             }
-            models_.addAll(included.models());
-            warnings_.addAll(included.warnings());
+            addNew(models_, included.models());
+            addNew(warnings_, included.warnings());
+        }
+
+        /** Adds the items not already in {@code list}: the same objects arrive with a shared file. */
+        private static <T> void addNew(List<T> list, List<T> items) {
+            for (T item : items) {
+                if (list.stream().noneMatch(existing -> existing == item)) {
+                    list.add(item);
+                }
+            }
         }
 
         private void startNode(String tag, Attributes attrs) {

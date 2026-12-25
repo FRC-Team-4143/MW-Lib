@@ -1,7 +1,7 @@
 package com.marswars.util;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.wpilibj.Timer;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.system.Timer;
 
 /**
  * A slew rate limiter that allows the rate limit to be changed dynamically without losing state.
@@ -47,7 +47,7 @@ public class DynamicSlewRateLimiter {
         prev_time_ = current_time;
         prev_val_ =
                 prev_val_
-                        + MathUtil.clamp(
+                        + Math.clamp(
                                 input - prev_val_,
                                 -rate_limit_ * elapsed_time,
                                 rate_limit_ * elapsed_time);

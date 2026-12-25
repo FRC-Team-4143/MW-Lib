@@ -1,13 +1,14 @@
 package com.marswars.logging;
 
+import com.marswars.util.Alerts;
 import com.playingwithfusion.BattFuelGauge;
 
 import com.marswars.logging.MwLog;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StringPublisher;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.math.filter.Debouncer;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StringPublisher;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.math.filter.Debouncer;
 
 public class BatteryLogger {
     private static BattFuelGauge bfg_ = null;
@@ -16,7 +17,7 @@ public class BatteryLogger {
       NetworkTableInstance.getDefault().getStringTopic("/Metadata/BATT_NICKNAME").publish();
 
     private static final Alert batteryDisconnectedAlert_ = 
-        new Alert("Battery Fuel Gauge is not connected to CAN network.", AlertType.kInfo);
+        Alerts.create("Battery Fuel Gauge is not connected to CAN network.", Level.LOW);
     
     private static final Debouncer connectionDebouncer_ = new Debouncer(0.5);
     private static boolean connected_ = false;

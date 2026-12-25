@@ -1,7 +1,7 @@
 package com.marswars.proxy_server;
 
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import com.marswars.proxy_server.proto.ModuleStatesProto;
 
 /**
@@ -16,11 +16,11 @@ public abstract class StatesPacket implements Packet {
      */
     public static class ModuleStatesData {
         /** Array of swerve module states (4 modules) */
-        public final SwerveModuleState[] moduleStates;
+        public final SwerveModuleVelocity[] moduleStates;
         /** Timestamp when the states were recorded */
         public final Timestamp timestamp;
 
-        public ModuleStatesData(SwerveModuleState[] moduleStates, Timestamp timestamp) {
+        public ModuleStatesData(SwerveModuleVelocity[] moduleStates, Timestamp timestamp) {
             this.moduleStates = moduleStates.clone();
             this.timestamp = timestamp;
         }
@@ -33,10 +33,10 @@ public abstract class StatesPacket implements Packet {
      * @return ModuleStatesData object with parsed information
      */
     public static ModuleStatesData fromProto(ModuleStatesProto.ModuleStates msg) {
-        SwerveModuleState[] states = new SwerveModuleState[msg.getModules().length()];
+        SwerveModuleVelocity[] states = new SwerveModuleVelocity[msg.getModules().length()];
         for (int i = 0; i < states.length; i++) {
-            ModuleStatesProto.SwerveModuleState module = msg.getModules().get(i);
-            states[i] = new SwerveModuleState(module.getSpeedMps(), new Rotation2d(module.getAngleRad()));
+            ModuleStatesProto.SwerveModuleVelocity module = msg.getModules().get(i);
+            states[i] = new SwerveModuleVelocity(module.getSpeedMps(), new Rotation2d(module.getAngleRad()));
         }
         return new ModuleStatesData(states, Timestamp.fromProto(msg.getStamp()));
     }

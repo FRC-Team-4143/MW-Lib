@@ -2,7 +2,7 @@ package com.marswars.regions;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.junit.jupiter.api.Test;
 
 public class ShapeTest {

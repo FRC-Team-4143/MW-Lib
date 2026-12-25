@@ -229,6 +229,21 @@ class BehaviorTreeFactoryTest {
         factory.checkBlackboardFlow(
                 BtXmlParser.parse(main.apply("<RecordInput value=\"{@seeded}\"/>")), root);
 
+        // a root key a tree writes itself, read as {@key} or, in the main tree, as {key}
+        checkFlow(
+                main.apply(
+                        "<Sequence><SetBlackboard output_key=\"{@w}\" value=\"1\"/><RecordInput"
+                            + " value=\"{@w}\"/><RecordInput value=\"{w}\"/></Sequence>"));
+        checkFlow(
+                main.apply(
+                        "<Sequence><SetBlackboard output_key=\"{w}\" value=\"1\"/><RecordInput"
+                            + " value=\"{@w}\"/></Sequence>"));
+        // the same, written inside a subtree through its output port
+        checkFlow(
+                main.apply(
+                        "<Sequence><SubTree ID=\"Sub\" v=\"a\" result=\"{@r}\"/><RecordInput"
+                            + " value=\"{@r}\"/></Sequence>"));
+
         // a tree parameter without a default is never set
         assertFlowError(
                 "reads {q}, which nothing sets", main.apply("<RecordInput value=\"{q}\"/>"));

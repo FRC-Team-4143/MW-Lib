@@ -4,7 +4,7 @@ import com.marswars.bt.core.NodeConfig;
 import com.marswars.bt.core.NodeStatus;
 import com.marswars.bt.core.StatefulActionNode;
 import com.marswars.bt.core.TreeNode;
-import edu.wpi.first.wpilibj2.command.Command;
+import org.wpilib.command2.Command;
 import java.util.Objects;
 import java.util.function.Function;
 

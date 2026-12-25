@@ -1,15 +1,20 @@
 package com.marswars.auto;
 
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
-import edu.wpi.first.wpilibj.smartdashboard.Field2d;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
+import com.marswars.util.Alerts;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.smartdashboard.Field2d;
+import org.wpilib.telemetry.Telemetry;
+import org.wpilib.command2.Command;
 
-import org.littletonrobotics.junction.networktables.LoggedDashboardChooser;
+import org.wpilib.tunable.Selectable;
+import org.wpilib.tunable.Tunables;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -28,7 +33,7 @@ import java.util.Set;
  *       Each one that loads is added to the dashboard "Auto Chooser" as soon as its check finishes;
  *       one that fails is left out and raises an alert. Robot code never waits for this.
  *   <li><b>Choosing:</b> "Selected Auto Path" previews the selected routine's paths. The selection
- *       is a logged input ({@code LoggedDashboardChooser}), so log replay runs the auto that ran in
+ *       is a logged input (a WPILib {@code Selectable} tunable), so log replay runs the auto that ran in
  *       the match.
  *   <li><b>Preparing:</b> when the selection or the alliance changes, the selected routine's {@link
  *       AutoRoutine#prepare} (reading files, loading and flipping paths) runs on the background
@@ -56,8 +61,7 @@ public class AutoManager {
         return instance_;
     }
 
-    private final LoggedDashboardChooser<AutoRoutine> auto_chooser_ =
-            new LoggedDashboardChooser<>("Auto Chooser");
+    private final Selectable<AutoRoutine> auto_chooser_ = new Selectable<>();
     private final AutoRoutine do_nothing_ = AutoRoutine.none("Do_Nothing");
     private final Field2d auto_display = new Field2d();
     private final Set<String> registered_names_ = new HashSet<>();
@@ -68,7 +72,7 @@ public class AutoManager {
     private final Deque<AutoRoutine> unchecked_ = new ArrayDeque<>();
     private AutoRoutine checking_ = null;
     private final List<String> rejected_ = new ArrayList<>();
-    private final Alert rejected_alert_ = new Alert("", AlertType.kError);
+    private final Alert rejected_alert_ = Alerts.create("", Level.HIGH);
     private int checked_count_ = 0;
     private long check_start_ns_ = 0;
 
@@ -78,11 +82,11 @@ public class AutoManager {
     private AutoRoutine running_ = null;
 
     private AutoManager() {
-        auto_chooser_.addDefaultOption(do_nothing_.getName(), do_nothing_);
+        auto_chooser_.addDefault(do_nothing_.getName(), do_nothing_);
         registered_names_.add(do_nothing_.getName());
         // A flag, not work: the callback runs inside the logger's periodic, so keep it trivial.
-        auto_chooser_.onChange(auto -> pending_auto_update_ = true);
-        SmartDashboard.putData("Selected Auto Path", auto_display);
+        auto_chooser_.onChange((name, auto) -> pending_auto_update_ = true);
+        Tunables.publish("SmartDashboard/Auto Chooser", auto_chooser_);
     }
 
     /**
@@ -93,7 +97,7 @@ public class AutoManager {
         for (AutoRoutine auto : autos) {
             String name = auto.getName();
             if (!registered_names_.add(name)) {
-                DriverStation.reportError(
+                DriverStationErrors.reportError(
                         "Duplicate auto name '" + name + "': the second one is not in the chooser",
                         false);
                 continue;
@@ -127,7 +131,7 @@ public class AutoManager {
 
     /** The routine selected on the dashboard (in replay, the one the log says was selected). */
     public AutoRoutine getSelectedAuto() {
-        AutoRoutine selected = auto_chooser_.get();
+        AutoRoutine selected = auto_chooser_.getSelected();
         if (selected == null) { // not (yet) an option: still being checked, broken, or renamed
             return do_nothing_;
         }
@@ -151,8 +155,8 @@ public class AutoManager {
     public void periodic() {
         stepRunning();
         preparer_.poll();
-        if (!current_alliance_.equals(DriverStation.getAlliance())) {
-            current_alliance_ = DriverStation.getAlliance();
+        if (!current_alliance_.equals(MatchState.getAlliance())) {
+            current_alliance_ = MatchState.getAlliance();
             pending_auto_update_ = true;
             DataLogManager.log("Alliance changed, triggering auto update");
         }
@@ -178,7 +182,7 @@ public class AutoManager {
         stop();
         AutoRoutine auto = getSelectedAuto();
         if (isChecking() || !preparer_.isPrepared(auto, isRed())) {
-            DriverStation.reportError(
+            DriverStationErrors.reportError(
                     "Auto "
                             + auto.getName()
                             + " is not prepared for "
@@ -213,7 +217,7 @@ public class AutoManager {
         if (!start_pending_) {
             return;
         }
-        if (!DriverStation.isAutonomousEnabled()) {
+        if (!RobotState.isAutonomousEnabled()) {
             start_pending_ = false;
             return;
         }
@@ -233,7 +237,7 @@ public class AutoManager {
         if (running_ == null) {
             return;
         }
-        if (!DriverStation.isAutonomousEnabled()) {
+        if (!RobotState.isAutonomousEnabled()) {
             stop();
             return;
         }
@@ -250,7 +254,7 @@ public class AutoManager {
             checking_ = null;
             checked_count_++;
             if (auto.isLoaded()) {
-                auto_chooser_.addOption(auto.getName(), auto);
+                auto_chooser_.add(auto.getName(), auto);
             } else {
                 rejected_.add(auto.getName());
                 rejected_alert_.setText(
@@ -274,13 +278,15 @@ public class AutoManager {
     }
 
     private boolean isRed() {
-        return current_alliance_.map(a -> a == Alliance.Red).orElse(false);
+        return current_alliance_.map(a -> a == Alliance.RED).orElse(false);
     }
 
     /** Shows a freshly prepared routine's paths, if it is the one selected. */
     private void showPath(AutoRoutine auto) {
         if (auto == getSelectedAuto()) {
             auto_display.getObject("Auto Path").setPoses(auto.getPath());
+            // Telemetry is a snapshot, not a live view: log the field again after every change
+            Telemetry.log("Selected Auto Path", auto_display);
         }
     }
 }

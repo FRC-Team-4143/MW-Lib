@@ -1,8 +1,8 @@
 package com.marswars.regions;
 
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StructArrayPublisher;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StructArrayPublisher;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;

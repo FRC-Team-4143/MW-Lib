@@ -4,7 +4,6 @@ plugins {
   // id 'cpp'  // Disabled - Java only build
   id 'java'
   // id 'google-test'  // Disabled - Java only build
-  id 'edu.wpi.first.wpilib.repositories.WPILibRepositoriesPlugin' version '2025.0'
   // id 'edu.wpi.first.NativeUtils' version '2026.0.1'  // Disabled - Java only build
   // id 'edu.wpi.first.GradleJni' version '1.1.0'  // Disabled - Java only build
   id 'edu.wpi.first.GradleVsCode' version '2.1.0'
@@ -12,10 +11,14 @@ plugins {
 }
 
 // WPILib Version
-ext.wpilibVersion = "2026.+"
+ext.wpilibVersion = "2027.1-1.0-beta"
 
 repositories {
   mavenCentral()
+  // WPILib 2027 (org.wpilib). Pinned to a release, so only the release repository is needed.
+  maven {
+    url = "https://frcmaven.wpi.edu/artifactory/release/"
+  }
   maven {
     url = "https://maven.ctr-electronics.com/release/"
   }
@@ -50,21 +53,31 @@ repositories {
     url = "https://frcmaven.wpi.edu/artifactory/littletonrobotics-mvn-release/"
   }
 }
-if (project.hasProperty('releaseMode')) {
-  wpilibRepositories.addAllReleaseRepositories(project)
-} else {
-  wpilibRepositories.addAllDevelopmentRepositories(project)
-}
 
 java {
-  sourceCompatibility = JavaVersion.VERSION_17
-  targetCompatibility = JavaVersion.VERSION_17
+  sourceCompatibility = JavaVersion.VERSION_25
+  targetCompatibility = JavaVersion.VERSION_25
 }
-var javaVersion = "17"
+var javaVersion = "25"
 
 // Configure source sets to include all src subdirectories. main keeps Gradle's default
 // (src/main/java): reassigning its srcDirs would drop the protobuf plugin's generated sources.
+// Parked for WPILib 2027: these classes wrap vendor libraries that have no build for this WPILib
+// alpha yet (Playing With Fusion, Grapple, PhotonLib, maple-sim). The sources stay in the tree,
+// still written against the 2026 APIs; delete an entry here once its vendor ships and port it.
+def parkedFor2027 = [
+    'com/marswars/logging/BatteryLogger.java',   // Playing With Fusion
+    'com/marswars/sensors/tof/PwfTof.java',      // Playing With Fusion
+    'com/marswars/sensors/tof/GrappleTof.java',  // Grapple
+    'com/marswars/vision/MwVisionSim.java',      // PhotonLib
+]
+
 sourceSets {
+  main {
+    java {
+      exclude parkedFor2027
+    }
+  }
   test {
     java {
       srcDirs = ['src/test/java']
@@ -102,45 +115,42 @@ protobuf {
 
 // Apply Java configuration
 dependencies {
-    implementation "edu.wpi.first.cscore:cscore-java:$wpilibVersion"
-    implementation "edu.wpi.first.cameraserver:cameraserver-java:$wpilibVersion"
-    implementation "edu.wpi.first.ntcore:ntcore-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpinet:wpinet-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpilibj:wpilibj-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpiutil:wpiutil-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpimath:wpimath-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpiunits:wpiunits-java:$wpilibVersion"
-    implementation "edu.wpi.first.hal:hal-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpilibNewCommands:wpilibNewCommands-java:$wpilibVersion"
-    implementation "edu.wpi.first.apriltag:apriltag-java:$wpilibVersion"
+    implementation "org.wpilib.cscore:cscore-java:$wpilibVersion"
+    implementation "org.wpilib.cameraserver:cameraserver-java:$wpilibVersion"
+    implementation "org.wpilib.ntcore:ntcore-java:$wpilibVersion"
+    implementation "org.wpilib.wpinet:wpinet-java:$wpilibVersion"
+    implementation "org.wpilib.wpilibj:wpilibj-java:$wpilibVersion"
+    implementation "org.wpilib.wpiutil:wpiutil-java:$wpilibVersion"
+    implementation "org.wpilib.wpimath:wpimath-java:$wpilibVersion"
+    implementation "org.wpilib.wpiunits:wpiunits-java:$wpilibVersion"
+    implementation "org.wpilib.hal:hal-java:$wpilibVersion"
+    implementation "org.wpilib.datalog:datalog-java:$wpilibVersion"
+    implementation "org.wpilib.tunables:tunables-java:$wpilibVersion"
+    implementation "org.wpilib.telemetry:telemetry-java:$wpilibVersion"
+    implementation "org.wpilib.commandsv2:commandsv2-java:$wpilibVersion"
+    implementation "org.wpilib.apriltag:apriltag-java:$wpilibVersion"
+    implementation "org.wpilib.fields:fields-java:$wpilibVersion"
     implementation "org.ejml:ejml-simple:0.44.0"
     implementation "com.fasterxml.jackson.core:jackson-annotations:2.19.2"
     implementation "com.fasterxml.jackson.core:jackson-core:2.19.2"
     implementation "com.fasterxml.jackson.core:jackson-databind:2.19.2"
-    implementation 'edu.wpi.first.thirdparty.frc2025.opencv:opencv-java:4.10.0-2'
+    // (opencv dropped: MW-Lib has no OpenCV code)
     
     // Vendor dependencies
-    implementation "com.ctre.phoenix6:wpiapi-java:26.1.1"
-    implementation "org.ironmaple:maplesim-java:0.4.0-beta"
+    implementation "com.ctre.phoenix6:wpiapi-java:27.0.0-beta-1"
     // AdvantageKit (log replay). akit-java is compile+runtime; the akit-wpilibio JNI conduit
-    // ships via the AdvantageKit vendordep in the consuming robot project. akit-autolog generates
+    // ships via the AdvantageKit vendordep in the consuming robot project. akit-processor generates
     // the *InputsAutoLogged structs from @AutoLog.
-    implementation "org.littletonrobotics.akit:akit-java:26.0.2"
-    annotationProcessor "org.littletonrobotics.akit:akit-autolog:26.0.2"
+    implementation "org.littletonrobotics.akit:akit-java:27.0.0-beta-1"
+    annotationProcessor "org.littletonrobotics.akit:akit-processor:27.0.0-beta-1"
     // quickbuf-runtime is needed at compile time by akit-java and by the generated proxy_server
     // protocol classes; the consuming robot project provides it at runtime (WPILib ships it).
     compileOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"
-    implementation "org.dyn4j:dyn4j:5.0.2"
-    implementation "com.playingwithfusion.frc:PlayingWithFusion-java:2026.2.25"
-    implementation "au.grapplerobotics:libgrapplefrcjava:2025.1.3"
     
     // Choreo
-    implementation "choreo:ChoreoLib-java:2026.0.1"
+    implementation "choreo:ChoreoLib-java:2027.0.0-alpha-3"
     implementation "com.google.code.gson:gson:2.13.2"
     
-    // PhotonVision for simulation only
-    implementation "org.photonvision:photonlib-java:v2026.2.2"
-    implementation "org.photonvision:photontargeting-java:v2026.2.2"
 
     // btlive behavior-tree debug server (com.marswars.bt.debug). Pure Java WebSocket server.
     // MW-Lib's published POM lists no dependencies, so robot projects must add this line too.
@@ -149,6 +159,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation 'us.hebi.quickbuf:quickbuf-runtime:1.4'
+    // WPILib's tunables need it to publish a Command; GradleRIO gives it to robot projects
+    testImplementation 'io.avaje:avaje-jsonb:3.16'
 }
 
 // Native libraries (hal/wpiutil/wpimath/wpinet/ntcore) for tests that touch real WPILib native
@@ -161,19 +173,22 @@ configurations {
 }
 
 dependencies {
-    nativeLibs "edu.wpi.first.hal:hal-cpp:$wpilibVersion:linuxx86-64@zip"
-    nativeLibs "edu.wpi.first.wpiutil:wpiutil-cpp:$wpilibVersion:linuxx86-64@zip"
-    nativeLibs "edu.wpi.first.wpimath:wpimath-cpp:$wpilibVersion:linuxx86-64@zip"
-    nativeLibs "edu.wpi.first.wpinet:wpinet-cpp:$wpilibVersion:linuxx86-64@zip"
-    nativeLibs "edu.wpi.first.ntcore:ntcore-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.hal:hal-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.wpiutil:wpiutil-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.wpimath:wpimath-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.wpinet:wpinet-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.ntcore:ntcore-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.datalog:datalog-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.telemetry:telemetry-cpp:$wpilibVersion:linuxx86-64@zip"
+    nativeLibs "org.wpilib.tunables:tunables-cpp:$wpilibVersion:linuxx86-64@zip"
 
     // Phoenix 6 simulation natives for tests that construct real CTRE devices in sim (e.g.
     // MwSwerveSubsystemTest). libCTRE_PhoenixTools_Sim.so is DT_NEEDED-linked against every
     // device sim library, so the full set is required -- a partial set crashes the test JVM.
     ['tools-sim', 'api-cpp-sim', 'simTalonSRX', 'simVictorSPX', 'simPigeonIMU', 'simProTalonFX',
-     'simProTalonFXS', 'simProCANcoder', 'simProPigeon2', 'simProCANrange', 'simProCANdi',
+     'simProTalonFXS', 'simProCANcoder', 'simProPigeon2', 'simProPigeon3', 'simProCANrange', 'simProCANdi',
      'simProCANdle'].each { lib ->
-        nativeLibs "com.ctre.phoenix6.sim:$lib:26.1.1:linuxx86-64@zip"
+        nativeLibs "com.ctre.phoenix6.sim:$lib:27.0.0-beta-1:linuxx86-64@zip"
     }
 }
 
@@ -204,7 +219,7 @@ if (project.hasProperty('onlylinuxathena') || project.hasProperty('onlylinuxarm3
 }
 
 tasks.withType(JavaCompile) {
-    options.compilerArgs.add '-XDstringConcat=inline'
+    options.compilerArgs.addAll(["-XDstringConcat=inline", "-Xmaxerrs", "2000"])
     options.encoding = 'UTF-8'
 }
 
@@ -218,10 +233,7 @@ def docsBaseUrl = 'https://frc-team-4143.github.io/MW-Lib'
 // (TalonFX, CANcoder, etc.) render as clickable links. The release workflow publishes the
 // extracted dirs alongside the main docs.
 def vendorJavadocs = [
-    phoenix6: 'com.ctre.phoenix6:wpiapi-java:26.1.1',
-    maplesim: 'org.ironmaple:maplesim-java:0.4.0-beta',
-    pwf     : 'com.playingwithfusion.frc:PlayingWithFusion-java:2026.2.25',
-    grapple : 'au.grapplerobotics:libgrapplefrcjava:2025.1.3',
+    phoenix6: 'com.ctre.phoenix6:wpiapi-java:27.0.0-beta-1',
 ]
 
 configurations { vendorJavadoc }
@@ -260,11 +272,10 @@ javadoc {
         addStringOption('Xmaxwarns', '1')                  // keep CI logs quiet
 
         // Plain online cross-links (verified to serve an element-list):
-        links 'https://docs.oracle.com/en/java/javase/17/docs/api/'
+        links 'https://docs.oracle.com/en/java/javase/25/docs/api/'
         links 'https://github.wpilib.org/allwpilib/docs/release/java/'   // WPILib (Pose2d, Command, units, ...)
         links 'https://javadoc.io/doc/com.google.code.gson/gson/2.13.2/'
         links 'https://javadoc.io/doc/org.ejml/ejml-simple/0.44.0/'
-        links 'https://javadoc.io/doc/org.dyn4j/dyn4j/5.0.2/'
     }
 
     // Bundled vendor docs (downloaded + self-hosted). linkOffline reads the element-list from the
@@ -284,5 +295,5 @@ javadoc {
 apply from: 'publish.gradle'
 
 wrapper {
-  gradleVersion = '8.14.3'
+  gradleVersion = '9.2.1'
 }

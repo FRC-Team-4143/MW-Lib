@@ -9,7 +9,7 @@ import com.marswars.bt.core.BehaviorTree;
 import com.marswars.bt.core.BehaviorTreeFactory;
 import com.marswars.bt.core.NodeStatus;
 
-import edu.wpi.first.hal.HAL;
+import org.wpilib.hardware.hal.HAL;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,7 +92,7 @@ class MwSuperStateMachineTest {
 
     @BeforeAll
     static void initHal() {
-        assertTrue(HAL.initialize(500, 0));
+        assertTrue(HAL.initialize());
     }
 
     @BeforeEach

@@ -8,7 +8,7 @@ import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.swerve_lib.module.ModuleType;
-import edu.wpi.first.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.junit.jupiter.api.Test;
 
 class SwerveDriveConfigBuilderTest {
@@ -98,7 +98,7 @@ class SwerveDriveConfigBuilderTest {
             .moduleType(ModuleType.getModuleType("MK4I-L2"))
             .wheelRadius(0.05)
             .speedAt12V(4.5)
-            .frontLeft(1, 2, 0, Translation2d.kZero);
+            .frontLeft(1, 2, 0, Translation2d.ZERO);
     var e = assertThrows(IllegalStateException.class, missing_module::build);
     assertTrue(e.getMessage().contains("module 1"), e.getMessage());
   }

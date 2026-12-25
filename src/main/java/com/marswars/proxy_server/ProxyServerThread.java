@@ -1,18 +1,18 @@
 package com.marswars.proxy_server;
 
-import edu.wpi.first.apriltag.AprilTagFieldLayout;
-import edu.wpi.first.math.filter.Debouncer;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
-import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.Timer;
+import com.marswars.util.Alerts;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.system.Timer;
 
 import com.marswars.data_structures.ConcurrentFifoQueue;
-import com.marswars.vision.MwVisionSim;
 
 import com.marswars.logging.MwLog;
 import org.littletonrobotics.junction.Logger;
@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * Proxy server thread for handling UDP communication with external systems.
@@ -131,6 +132,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class ProxyServerThread extends Thread {
 
+    /** Prefix for the health of the link to the coprocessor. */
+    private static final String LOG_KEY = "Vision/Proxy/";
+
     // Data packet queues for storing received information
     private final ConcurrentFifoQueue<OdometryData> odometry_readings_ = new ConcurrentFifoQueue<>(20);
     private final ConcurrentFifoQueue<ModuleStatesData> module_states_readings_ = new ConcurrentFifoQueue<>(20);
@@ -157,14 +161,15 @@ public class ProxyServerThread extends Thread {
     
     // Initial connection tracking
     private boolean has_ever_connected_ = false; // Track if any client has ever connected
-    private final Alert no_clients_alert_ = new Alert("Proxy Server: No clients connected", AlertType.kError);
+    private final Alert no_clients_alert_ = Alerts.create("Proxy Server: No clients connected", Level.HIGH);
     
     /**
      * Tracks connection state for an individual client
      */
     private static class ClientConnection {
         final SocketAddress address;
-        final String name; // For logging and alert purposes
+        final String name; // For alerts
+        final String log_key;
         double last_packet_time;
         final Debouncer debouncer;
         boolean connected;
@@ -174,24 +179,26 @@ public class ProxyServerThread extends Thread {
         
         ClientConnection(SocketAddress address) {
             this.address = address;
-            this.last_packet_time = Timer.getFPGATimestamp();
-            this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.kBoth);
+            this.last_packet_time = Timer.getMonotonicTimestamp();
+            this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.BOTH);
             this.connected = true; // Start as connected when first packet received
-            // Create alert with client-specific name. strip just the address for readability (e.g. "
-            this.name = address.toString().replaceAll("[/:]", "_"); // Sanitize for logging
-            this.alert = new Alert("Proxy Server: Lost connection to " + name, AlertType.kError);
-            this.no_cameras_alert = new Alert("Proxy Server: No cameras from " + name, AlertType.kError);
+            this.log_key = LOG_KEY + "Client" + address.toString().replaceAll("[/:\\s]", "_") + "/";
+            // Create alert with client-specific name
+            this.name = address.toString().replaceAll("[/:]", "_");
+            this.alert = Alerts.create("Proxy Server: Lost connection to " + name, Level.HIGH);
+            this.no_cameras_alert = Alerts.create("Proxy Server: No cameras from " + name, Level.HIGH);
             this.has_camera_ever_connected = false;
         }
         
         void updatePacketReceived(String payload) {
-            this.last_packet_time = Timer.getFPGATimestamp();
-            MwLog.log("Proxy/"+name + "/LastPacketTime", last_packet_time);
-            MwLog.log("Proxy/"+name + "/LastPacket", payload);
+            this.last_packet_time = Timer.getMonotonicTimestamp();
+            double time = last_packet_time;
+            logLater(log_key + "LastPacketTime", key -> MwLog.log(key, time));
+            logLater(log_key + "LastPacket", key -> MwLog.log(key, payload));
         }
         
         void updateConnectionStatus() {
-            double current_time = Timer.getFPGATimestamp();
+            double current_time = Timer.getMonotonicTimestamp();
             double time_since_last_packet = current_time - last_packet_time;
             boolean is_receiving = time_since_last_packet < CONNECTION_TIMEOUT_SECONDS;
             connected = debouncer.calculate(is_receiving);
@@ -199,6 +206,26 @@ public class ProxyServerThread extends Thread {
         }
     }
     
+    // Newest value of each log field written by this thread, waiting for the robot loop
+    private static final Map<String, Consumer<String>> pending_logs_ = new ConcurrentHashMap<>();
+
+    /**
+     * Logs from this thread. AdvantageKit's Logger may only be used on the robot loop's thread, so
+     * the value waits until the loop next reads the tag solutions.
+     */
+    private static void logLater(String key, Consumer<String> write) {
+        pending_logs_.put(key, write);
+    }
+
+    private static void writePendingLogs() {
+        for (String key : pending_logs_.keySet()) {
+            Consumer<String> write = pending_logs_.remove(key);
+            if (write != null) {
+                write.accept(key);
+            }
+        }
+    }
+
     // Camera connection tracking (per camera serial number)
     private static final double CAMERA_TIMEOUT_SECONDS = 2.0; // Consider camera disconnected after 2 seconds
     private final Map<String, CameraConnection> cameras_ = new ConcurrentHashMap<>();
@@ -217,21 +244,23 @@ public class ProxyServerThread extends Thread {
         CameraConnection(String cameraSerial, String clientKey, String clientName) {
             this.cameraSerial = cameraSerial;
             this.clientKey = clientKey;
-            this.last_packet_time = Timer.getFPGATimestamp();
-            this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.kBoth);
+            this.last_packet_time = Timer.getMonotonicTimestamp();
+            this.debouncer = new Debouncer(0.5, Debouncer.DebounceType.BOTH);
             this.connected = true; // Start as connected when first packet received
             // Create alert with camera-specific name including client for debugging
-            this.alert = new Alert("Proxy Server: Lost camera '" + cameraSerial + 
-                                 "' from client " + clientName, AlertType.kError);
+            this.alert = Alerts.create("Proxy Server: Lost camera '" + cameraSerial + 
+                                 "' from client " + clientName, Level.HIGH);
         }
         
         void updatePacketReceived() {
-            this.last_packet_time = Timer.getFPGATimestamp();
-            MwLog.log("Proxy/Camera/" + cameraSerial + "/LastPacketTime", last_packet_time);
+            this.last_packet_time = Timer.getMonotonicTimestamp();
+            double time = last_packet_time;
+            logLater(
+                    LOG_KEY + "Camera_" + cameraSerial.replaceAll("[/\\s]", "_") + "/LastPacketTime", key -> MwLog.log(key, time));
         }
         
         void updateConnectionStatus() {
-            double current_time = Timer.getFPGATimestamp();
+            double current_time = Timer.getMonotonicTimestamp();
             double time_since_last_packet = current_time - last_packet_time;
             boolean is_receiving = time_since_last_packet < CAMERA_TIMEOUT_SECONDS;
             connected = debouncer.calculate(is_receiving);
@@ -240,7 +269,6 @@ public class ProxyServerThread extends Thread {
     }
     
     // Vision simulation (only used in simulation mode)
-    private MwVisionSim visionSim = null;
 
     // Singleton instance
     private static ProxyServerThread instance_ = null;
@@ -350,14 +378,16 @@ public class ProxyServerThread extends Thread {
             // Each datagram is one envelope; parse it into the reused instance
             receive_source_.setInput(receive_buffer_, 0, packet.getLength());
             try {
-                receive_envelope_.clearQuick().mergeFrom(receive_source_);
+                parseEnvelope(receive_envelope_, receive_source_);
             } catch (IOException e) {
-                MwLog.log("Proxy/DroppedPacket", "malformed envelope from " + client_key);
+                logLater(LOG_KEY + "DroppedPacket",
+                        key -> MwLog.log(key, "malformed envelope from " + client_key));
                 return false;
             }
             if (receive_envelope_.getProtocolVersion() != PROTOCOL_VERSION) {
-                MwLog.log("Proxy/DroppedPacket", "protocol_version " + receive_envelope_.getProtocolVersion()
-                        + " from " + client_key + " (expected " + PROTOCOL_VERSION + ")");
+                String reason = "protocol_version " + receive_envelope_.getProtocolVersion()
+                        + " from " + client_key + " (expected " + PROTOCOL_VERSION + ")";
+                logLater(LOG_KEY + "DroppedPacket", key -> MwLog.log(key, reason));
                 return false;
             }
             
@@ -373,7 +403,7 @@ public class ProxyServerThread extends Thread {
             } else if (receive_envelope_.hasTagSolution()) {
                 TagSolutionPacket.TagSolutionData tag_data =
                         TagSolutionPacket.fromProto(receive_envelope_.getTagSolution());
-                tag_solutions_.add(tag_data);
+                addTagSolution(tag_data);
                 // Update camera connection tracking
                 updateCameraConnection(tag_data.cameraSerial, client_key, client.name);
             } else if (receive_envelope_.hasPieceDetections()) {
@@ -404,6 +434,19 @@ public class ProxyServerThread extends Thread {
 
         // packet was processed correctly
         return true;
+    }
+
+    /**
+     * Parses one datagram into a reused envelope. Senders leave out fields that are 0, false or
+     * empty, so the envelope has to go back to its defaults first. {@code clearQuick()} is not enough:
+     * it only marks fields as absent, and their getters keep returning the last packet's values.
+     *
+     * @param envelope the envelope to overwrite
+     * @param source the datagram's bytes
+     * @throws IOException if the bytes are not a valid envelope
+     */
+    static void parseEnvelope(EnvelopeProto.Envelope envelope, ProtoSource source) throws IOException {
+        envelope.clear().mergeFrom(source);
     }
 
     /**
@@ -500,7 +543,7 @@ public class ProxyServerThread extends Thread {
      */
     public double getTimeSinceLastPacket() {
         return clients_.values().stream()
-            .mapToDouble(c -> Timer.getFPGATimestamp() - c.last_packet_time)
+            .mapToDouble(c -> Timer.getMonotonicTimestamp() - c.last_packet_time)
             .min()
             .orElse(Double.MAX_VALUE);
     }
@@ -545,7 +588,7 @@ public class ProxyServerThread extends Thread {
         if (camera == null) {
             return Double.MAX_VALUE;
         }
-        return Timer.getFPGATimestamp() - camera.last_packet_time;
+        return Timer.getMonotonicTimestamp() - camera.last_packet_time;
     }
 
     /**
@@ -634,28 +677,34 @@ public class ProxyServerThread extends Thread {
     }
 
     /**
-     * Gets the current robot module states as individual SwerveModuleState arrays.
+     * Gets the current robot module states as individual SwerveModuleVelocity arrays.
      * This is a convenience method that extracts the module states arrays from the data objects.
      * 
-     * @return list of SwerveModuleState arrays (for backward compatibility)
+     * @return list of SwerveModuleVelocity arrays (for backward compatibility)
      */
-    public List<SwerveModuleState[]> getLatestModuleStatesArrays() {
-        List<SwerveModuleState[]> module_states_arrays = new ArrayList<>();
+    public List<SwerveModuleVelocity[]> getLatestModuleStatesArrays() {
+        List<SwerveModuleVelocity[]> module_states_arrays = new ArrayList<>();
         for (ModuleStatesData states_data : module_states_readings_.toList()) {
             module_states_arrays.add(states_data.moduleStates);
         }
         return module_states_arrays;
     }
 
+    /** Queues a received solution for the robot loop. */
+    void addTagSolution(TagSolutionData solution) {
+        tag_solutions_.add(solution);
+    }
+
     /**
-     * Gets the current AprilTag solution information.
-     * Solutions are updated by calling {@link #updateData()} periodically.
+     * Takes the AprilTag solutions that arrived since the last call. Each one is returned once, so
+     * call this from one place, once per loop: a second caller would take solutions from the first.
      *
-     * @return list of recent {@link TagSolutionData} with pose estimates and detected tag IDs
+     * @return the new {@link TagSolutionData}, oldest first; empty if none arrived
      */
     public List<TagSolutionData> getLatestTagSolutions() {
+        writePendingLogs();
         if (!MwLog.isReplay()) {
-            List<TagSolutionData> solutions = tag_solutions_.toList();
+            List<TagSolutionData> solutions = tag_solutions_.drain();
             int n = solutions.size();
 
             double[] timestamps = new double[n];
@@ -685,7 +734,7 @@ public class ProxyServerThread extends Thread {
             tag_solutions_inputs_.tagIds = tagIds;
         }
 
-        Logger.processInputs("Proxy/TagSolutions", tag_solutions_inputs_);
+        Logger.processInputs("Vision/TagSolutions", tag_solutions_inputs_);
 
         int n = tag_solutions_inputs_.timestamps.length;
         List<TagSolutionData> result = new ArrayList<>(n);
@@ -750,10 +799,10 @@ public class ProxyServerThread extends Thread {
     public boolean syncMatchData() {
         EnvelopeProto.Envelope envelope = newEnvelope();
         envelope.getMutableMatchInfo()
-                .setMatchNum(DriverStation.getMatchNumber())
+                .setMatchNum(MatchState.getMatchNumber())
                 .setMatchType(serializeMatchType())
                 .setStation(serializeAllianceStation())
-                .setEventName(DriverStation.getEventName());
+                .setEventName(MatchState.getEventName());
         return sendData(envelope.toByteArray());
     }
 
@@ -805,14 +854,14 @@ public class ProxyServerThread extends Thread {
      * @return the current match type
      */
     private MatchInfoProto.MatchType serializeMatchType() {
-        switch (DriverStation.getMatchType()) {
-            case Practice:
+        switch (MatchState.getMatchType()) {
+            case PRACTICE:
                 return MatchInfoProto.MatchType.MATCH_TYPE_PRACTICE;
-            case Qualification:
+            case QUALIFICATION:
                 return MatchInfoProto.MatchType.MATCH_TYPE_QUALIFICATION;
-            case Elimination:
+            case ELIMINATION:
                 return MatchInfoProto.MatchType.MATCH_TYPE_ELIMINATION;
-            case None:
+            case NONE:
             default:
                 return MatchInfoProto.MatchType.MATCH_TYPE_NONE;
         }
@@ -825,12 +874,12 @@ public class ProxyServerThread extends Thread {
      * @return the current alliance station
      */
     private MatchInfoProto.AllianceStation serializeAllianceStation() {
-        OptionalInt optional = DriverStation.getLocation();
-        Optional<Alliance> alliance = DriverStation.getAlliance();
+        OptionalInt optional = MatchState.getLocation();
+        Optional<Alliance> alliance = MatchState.getAlliance();
         if (optional.isPresent() && alliance.isPresent()) {
             int station = optional.getAsInt();
             // Blue stations are numbered {1, 2, 3} and red ones {4, 5, 6}
-            int number = alliance.get() == Alliance.Blue ? station : station + 3;
+            int number = alliance.get() == Alliance.BLUE ? station : station + 3;
             return MatchInfoProto.AllianceStation.forNumberOr(number,
                     MatchInfoProto.AllianceStation.ALLIANCE_STATION_UNKNOWN);
         } else {
@@ -839,43 +888,7 @@ public class ProxyServerThread extends Thread {
             return MatchInfoProto.AllianceStation.ALLIANCE_STATION_UNKNOWN;
         }
     }
-    
-    /**
-     * Initializes vision simulation for generating simulated vision data.
-     * This should be called in simulation mode to enable PhotonVision simulation.
-     * Only works in simulation mode - does nothing on real robot.
-     * 
-     * @param fieldLayout the AprilTag field layout to use
-     * @return the created MwVisionSimulation instance, or null if not in simulation
-     */
-    public MwVisionSim initializeVisionSimulation(AprilTagFieldLayout field_layout) {
-        if (RobotBase.isSimulation() && visionSim == null) {
-            visionSim = new MwVisionSim(field_layout);
-            System.out.println("ProxyServerThread: Vision simulation initialized");
-        }
-        return visionSim;
-    }
-    
-    /**
-     * Updates the vision simulation with the current robot pose and generates vision data.
-     * This should be called periodically with the simulated robot pose.
-     * The generated vision data is automatically added to the tagSolutions queue.
-     * Only works in simulation mode - does nothing on real robot.
-     * 
-     * @param robotPose the current simulated robot pose
-     */
-    public void updateVisionSimulation(Pose2d robot_pose) {
-        if (!RobotBase.isSimulation() || visionSim == null) {
-            return;
-        }
-        
-        // Update the vision system with current robot pose
-        visionSim.update(robot_pose);
-        
-        // Get generated tag solutions and add them to the queue
-        List<TagSolutionData> simulated_solutions = visionSim.getTagSolutions(robot_pose);
-        for (TagSolutionData solution : simulated_solutions) {
-            tag_solutions_.add(solution);
-        }
-    }
+
+    // Vision simulation (initializeVisionSimulation / updateVisionSimulation) is parked with
+    // MwVisionSim until PhotonLib ships a build for this WPILib 2027 alpha.
 }

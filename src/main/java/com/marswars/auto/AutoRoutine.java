@@ -1,7 +1,7 @@
 package com.marswars.auto;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.wpilibj2.command.Command;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.command2.Command;
 
 /**
  * One autonomous routine, as the {@link AutoManager} runs it: chosen on the dashboard, prepared
@@ -39,9 +39,9 @@ public interface AutoRoutine {
         return "";
     }
 
-    /** Where the robot starts (the first path's first pose), or {@link Pose2d#kZero}. */
+    /** Where the robot starts (the first path's first pose), or {@link Pose2d#ZERO}. */
     default Pose2d getStartPose() {
-        return Pose2d.kZero;
+        return Pose2d.ZERO;
     }
 
     /** Every path pose in order, for the dashboard preview. */

@@ -1,11 +1,14 @@
 package com.marswars.geometry;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Pose3d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.geometry.Translation3d;
+import com.marswars.regions.FieldGeometry;
+import com.marswars.regions.Origin;
+import com.marswars.regions.Symmetry;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation3d;
 
 /**
  * Utility class for flipping geometric coordinates between alliance perspectives in FRC.
@@ -48,6 +51,20 @@ public class AllianceFlipUtil {
   public static void configureFieldGeometry(SymmetryType symmetry, Translation2d field_center) {
     symmetry_type_ = symmetry;
     field_center_ = field_center;
+  }
+
+  /**
+   * Configures the flip from a field's geometry, such as the {@code FieldRegions.FIELD} that Mariner
+   * generates, so poses and regions always flip the same way in either field frame.
+   *
+   * @param field the field's size, symmetry and origin
+   */
+  public static void configureFieldGeometry(FieldGeometry field) {
+    configureFieldGeometry(
+        field.symmetry() == Symmetry.ROTATIONAL ? SymmetryType.DIAGONAL : SymmetryType.DIRECT,
+        field.origin() == Origin.CENTER
+            ? new Translation2d()
+            : new Translation2d(field.lengthMeters() / 2, field.widthMeters() / 2));
   }
 
   /**

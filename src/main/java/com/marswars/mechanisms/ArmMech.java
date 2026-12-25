@@ -1,12 +1,13 @@
 package com.marswars.mechanisms;
 
-import static edu.wpi.first.units.Units.Amps;
-import static edu.wpi.first.units.Units.Celsius;
-import static edu.wpi.first.units.Units.Percent;
-import static edu.wpi.first.units.Units.Radians;
-import static edu.wpi.first.units.Units.RadiansPerSecond;
-import static edu.wpi.first.units.Units.Rotations;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
+import com.marswars.util.Alerts;
+import static org.wpilib.units.Units.Amps;
+import static org.wpilib.units.Units.Celsius;
+import static org.wpilib.units.Units.Percent;
+import static org.wpilib.units.Units.Radians;
+import static org.wpilib.units.Units.RadiansPerSecond;
+import static org.wpilib.units.Units.Rotations;
+import static org.wpilib.units.Units.RotationsPerSecond;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
@@ -24,14 +25,14 @@ import com.ctre.phoenix6.hardware.TalonFXS;
 import com.ctre.phoenix6.hardware.traits.CommonTalon;
 import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.marswars.logging.MwLog;
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.filter.Debouncer;
-import edu.wpi.first.math.filter.LinearFilter;
-import edu.wpi.first.math.system.plant.DCMotor;
-import edu.wpi.first.math.util.Units;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.math.filter.LinearFilter;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.math.util.UnitConversions;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.simulation.SingleJointedArmSim;
 
 import com.marswars.mechanisms.MotorConfig.TalonMotorType;
 import com.marswars.util.TunablePid;
@@ -255,12 +256,10 @@ public class ArmMech extends MechBase {
         motor_temp_alerts_ = new Alert[motors_.length];
         motor_conn_debouncers_ = new Debouncer[motors_.length];
         for (int i = 0; i < motors_.length; i++) {
-            motor_disconnected_alerts_[i] = new Alert(
-                    "Disconnected motor " + i + " in " + getLoggingKey(),
-                    AlertType.kError);
-            motor_temp_alerts_[i] = new Alert(
-                    "High temperature on motor " + i + " in " + getLoggingKey(),
-                    AlertType.kWarning);
+            motor_disconnected_alerts_[i] = Alerts.create("Disconnected motor " + i + " in " + getLoggingKey(),
+                    Level.HIGH);
+            motor_temp_alerts_[i] = Alerts.create("High temperature on motor " + i + " in " + getLoggingKey(),
+                    Level.MEDIUM);
             motor_conn_debouncers_[i] = new Debouncer(0.5);
         }
 
@@ -315,23 +314,24 @@ public class ArmMech extends MechBase {
         current_pid_ = new PIDController(slot2Configs.kP, slot2Configs.kI, slot2Configs.kD);
         current_filter_ = LinearFilter.singlePoleIIR(0.1, 0.02);
         
-        TunablePid.create(
-                getLoggingKey() + "PositionGains",
-                this::configPositionSlot,
-                slot0Config);
-        MwLog.tunable(
-                getLoggingKey() + "PositionGains/Setpoint", 0.0, (val) -> setTargetPosition(val));
-        TunablePid.create(
-                getLoggingKey() + "VelocityGains",
-                this::configVelocitySlot,
-                slot1Config);
-        MwLog.tunable(
-                getLoggingKey() + "VelocityGains/Setpoint", 0.0, (val) -> setTargetVelocity(val));
-        MwLog.tunable(
-                getLoggingKey() + "DutyCycle/Setpoint", 0.0, (val) -> setTargetDutyCycle(val));
-        TunablePid.create(getLoggingKey() + "CurrentGains", current_pid_);
-        MwLog.tunable(
-                getLoggingKey() + "CurrentGains/Setpoint", 0.0, (val) -> setTargetCurrent(val));
+        publishTunables(
+                List.of(
+                        new TunableMode(
+                                "Position",
+                                slot0Config,
+                                key -> TunablePid.create(key, this::configPositionSlot, slot0Config),
+                                this::setTargetPosition),
+                        new TunableMode(
+                                "Velocity",
+                                slot1Config,
+                                key -> TunablePid.create(key, this::configVelocitySlot, slot1Config),
+                                this::setTargetVelocity),
+                        new TunableMode(
+                                "Current",
+                                slot2Configs,
+                                key -> TunablePid.create(key, current_pid_),
+                                this::setTargetCurrent)),
+                this::setTargetDutyCycle);
     }
 
     /** {@inheritDoc} */
@@ -379,11 +379,11 @@ public class ArmMech extends MechBase {
                 double motor_load_torque = sim_load_torque_nm_ * gear_ratio_;
 
                 // Calculate the current needed to produce this load torque
-                double load_current = motor_load_torque / motor_type_.KtNMPerAmp;
+                double load_current = motor_load_torque / motor_type_.Kt;
 
                 // The voltage actually seen by the motor after the load consumes some current
                 // is reduced by the voltage drop across the resistance due to load current
-                double effective_voltage = controller_voltage - (load_current * motor_type_.rOhms);
+                double effective_voltage = controller_voltage - (load_current * motor_type_.R);
 
                 // Apply the effective voltage to the simulation
                 arm_sim_.setInput(effective_voltage);
@@ -397,8 +397,8 @@ public class ArmMech extends MechBase {
 
                 // Convert mechanism position to motor position
                 // gear_ratio_ = motor/mechanism, so motor = mechanism * gear_ratio_
-                double mechanismPositionRad = arm_sim_.getAngleRads();
-                double mechanismVelocityRadPerSec = arm_sim_.getVelocityRadPerSec();
+                double mechanismPositionRad = arm_sim_.getAngle();
+                double mechanismVelocityRadPerSec = arm_sim_.getVelocity();
 
                 double motorPositionRad = mechanismPositionRad * gear_ratio_;
                 double motorVelocityRadPerSec = mechanismVelocityRadPerSec * gear_ratio_;
@@ -422,7 +422,7 @@ public class ArmMech extends MechBase {
             }
         }
         Logger.processInputs(getLoggingKey() + "Inputs", inputs_);
-        arm_ligament_.setAngle(Units.radiansToDegrees(inputs_.position));
+        arm_ligament_.setAngle(UnitConversions.radiansToDegrees(inputs_.position));
     }
 
     /** {@inheritDoc} */
@@ -530,7 +530,7 @@ public class ArmMech extends MechBase {
      * @param position_rad the position to seed, in radians
      */
     public void setCurrentPosition(double position_rad) {
-        motors_[0].setPosition(Units.radiansToRotations(position_rad));
+        motors_[0].setPosition(UnitConversions.radiansToRotations(position_rad));
     }
 
     /**
@@ -578,7 +578,7 @@ public class ArmMech extends MechBase {
     public void setTargetPosition(double position_rad) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.POSITION;
-        position_request_.Position = Units.radiansToRotations(position_rad);
+        position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         position_request_.FeedForward = 0.0; // Clear any feed forward
     }
 
@@ -592,7 +592,7 @@ public class ArmMech extends MechBase {
     public void setTargetPositionWithFF(double position_rad, double arbitrary_feedforward) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.POSITION;
-        position_request_.Position = Units.radiansToRotations(position_rad);
+        position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         position_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -605,7 +605,7 @@ public class ArmMech extends MechBase {
     public void setTargetPositionMotionProfile(double position_rad) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.MOTION_PROFILE_POSITION;
-        motion_magic_position_request_.Position = Units.radiansToRotations(position_rad);
+        motion_magic_position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         motion_magic_position_request_.FeedForward = 0.0; // Clear any feed forward
     }
 
@@ -619,7 +619,7 @@ public class ArmMech extends MechBase {
     public void setTargetPositionMotionProfileWithFF(double position_rad, double arbitrary_feedforward) {
         position_target_ = position_rad;
         control_mode_ = ControlMode.MOTION_PROFILE_POSITION;
-        motion_magic_position_request_.Position = Units.radiansToRotations(position_rad);
+        motion_magic_position_request_.Position = UnitConversions.radiansToRotations(position_rad);
         motion_magic_position_request_.FeedForward = arbitrary_feedforward;
     }
 
@@ -631,7 +631,7 @@ public class ArmMech extends MechBase {
     public void setTargetVelocity(double velocity_rad_per_sec) {
         control_mode_ = ControlMode.VELOCITY;
         velocity_target_ = velocity_rad_per_sec;
-        velocity_request_.Velocity = Units.radiansToRotations(velocity_rad_per_sec);
+        velocity_request_.Velocity = UnitConversions.radiansToRotations(velocity_rad_per_sec);
     }
 
     /**

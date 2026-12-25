@@ -1,10 +1,11 @@
 package com.marswars.swerve_lib;
 
-import static edu.wpi.first.units.Units.Degrees;
-import static edu.wpi.first.units.Units.Meters;
-import static edu.wpi.first.units.Units.MetersPerSecond;
-import static edu.wpi.first.units.Units.Radians;
-import static edu.wpi.first.units.Units.Seconds;
+import org.wpilib.driverstation.MatchState;
+import static org.wpilib.units.Units.Degrees;
+import static org.wpilib.units.Units.Meters;
+import static org.wpilib.units.Units.MetersPerSecond;
+import static org.wpilib.units.Units.Radians;
+import static org.wpilib.units.Units.Seconds;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
@@ -21,21 +22,21 @@ import com.marswars.swerve_lib.module.Module.SteerControlMode;
 import com.marswars.util.DynamicSlewRateLimiter;
 import com.marswars.util.TunablePid;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
-import edu.wpi.first.math.util.Units;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.Trigger;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.math.util.UnitConversions;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.system.Timer;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.button.Trigger;
 
 import java.util.Arrays;
 import java.util.List;
@@ -84,7 +85,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     // Tractor beam
     private Pose2d desired_tractor_beam_pose_ = new Pose2d();
     private double max_lin_vel_for_tractor_beam_;
-    private double max_ang_vel_for_tractor_beam_;
+    private double max_ang_vel_for_tractor_beam_; // 0 means no limit
     private final PIDController tractor_beam_controller_ =
             new PIDController(
                     CONSTANTS.TRACTOR_BEAM_CONTROLLER_KP,
@@ -94,7 +95,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     private Rotation2d desired_rotation_lock_rot_ = new Rotation2d();
     private Translation2d desired_rotation_lock_cor_ = new Translation2d();
     private double desired_rotation_lock_feedforward_ = 0.0;
-    private ChassisSpeeds desired_chassis_speeds_ = new ChassisSpeeds();
+    private ChassisVelocities desired_chassis_speeds_ = new ChassisVelocities();
 
     // Teleop smoothing and scaling
     private double tele_op_velocity_scalar_ = 1.0;
@@ -113,6 +114,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     private final ChassisRequest.RobotCentric robot_centric_request_;
     private final ChassisRequest.FieldCentricFacingAngle choreo_rotation_lock_request_;
     private final ChassisRequest.FieldCentricFacingAngle field_centric_rotation_lock_request_;
+    private final ChassisRequest.FieldCentricFacingAngle tractor_beam_request_;
     private final ChassisRequest.RobotCentricFacingAngle robot_centric_rotation_lock_request_;
     private final ChassisRequest.ApplyFieldSpeeds field_speeds_request_;
     private final ChassisRequest.ApplyChassisSpeeds chassis_speeds_request_;
@@ -177,6 +179,16 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                         .withRotationalDeadband(CONSTANTS.MAX_ANGULAR_RATE * 0.01)
                         .withHeadingController(heading_controller_)
                         .withXPositiveReference(XPositiveReference.TowardsRedAlliance);
+        // Its speeds are field coordinates, not driver inputs, so it must not follow the operator
+        // perspective. A request of its own also keeps its turn limit out of rotation lock.
+        tractor_beam_request_ =
+                new ChassisRequest.FieldCentricFacingAngle()
+                        .withDriveRequestType(DriveControlMode.OPEN_LOOP)
+                        .withSteerRequestType(SteerControlMode.CLOSED_LOOP)
+                        .withDeadband(CONSTANTS.MAX_TRANSLATION_RATE * 0.01)
+                        .withRotationalDeadband(CONSTANTS.MAX_ANGULAR_RATE * 0.01)
+                        .withHeadingController(heading_controller_)
+                        .withXPositiveReference(XPositiveReference.TowardsRedAlliance);
         robot_centric_rotation_lock_request_ =
                 new ChassisRequest.RobotCentricFacingAngle()
                         .withDriveRequestType(DriveControlMode.CLOSED_LOOP)
@@ -196,20 +208,20 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
 
         TunablePid.create(getSubsystemKey() + "TractorBeam/Gains", tractor_beam_controller_);
         TunablePid.create(
-                getSubsystemKey() + "ChoreoPath/Translation/Gains",
+                getSubsystemKey() + "Choreo/Translation/Gains",
                 choreo_x_controller_,
                 choreo_y_controller_);
         TunablePid.create(
-                getSubsystemKey() + "ChoreoPath/Rotation/Gains", choreo_theta_controller_);
+                getSubsystemKey() + "Choreo/Rotation/Gains", choreo_theta_controller_);
         TunablePid.create(
                 getSubsystemKey() + "RotationLock/Gains",
                 field_centric_rotation_lock_request_.HeadingController);
         MwLog.tunable(
-                getSubsystemKey() + "VelocityScalar",
+                getSubsystemKey() + "Driver/VelocityScalar",
                 tele_op_velocity_scalar_,
                 this::setTeleOpVelocityScalar);
         MwLog.tunable(
-                getSubsystemKey() + "VelocityRLScalar",
+                getSubsystemKey() + "Driver/VelocityRateLimitScalar",
                 tele_op_velocity_rl_scalar_,
                 this::setTeleOpVelocityRateLimitScalar);
     }
@@ -292,7 +304,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
 
     @Override
     public void updateLogic(double timestamp) {
-        ChassisSpeeds controller_inputs = calculateSpeedsBasedOnJoystickInputs();
+        ChassisVelocities controller_inputs = calculateSpeedsBasedOnJoystickInputs();
         // Update the request to apply based on the system state
         switch (system_state_) {
             case ROBOT_CENTRIC:
@@ -370,14 +382,14 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 break;
             case IDLE:
             default:
-                desired_chassis_speeds_ = new ChassisSpeeds();
+                desired_chassis_speeds_ = new ChassisVelocities();
                 swerve_mech_.setChassisRequest(
-                        new ChassisRequest.ApplyChassisSpeeds().withSpeeds(new ChassisSpeeds()));
+                        new ChassisRequest.ApplyChassisSpeeds().withSpeeds(new ChassisVelocities()));
                 break;
         }
         // Set state static request parameters
         swerve_mech_.setChassisRequestParameters(getFieldPose(), operator_forward_direction_);
-        MwLog.log(getSubsystemKey() + "DesiredChassisSpeeds", desired_chassis_speeds_);
+        MwLog.log(getSubsystemKey() + "Chassis/Desired", desired_chassis_speeds_);
     }
 
     private void logRotationLock() {
@@ -385,7 +397,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 getSubsystemKey() + "RotationLock/Rotation",
                 desired_rotation_lock_rot_.getRadians(),
                 Radians);
-        MwLog.log(getSubsystemKey() + "RotationLock/COR", desired_rotation_lock_cor_);
+        MwLog.log(getSubsystemKey() + "RotationLock/CenterOfRotation", desired_rotation_lock_cor_);
     }
 
     // ------------------------------------------------
@@ -401,12 +413,12 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 desired_tractor_beam_pose_.getTranslation().minus(getFieldPose().getTranslation());
         double linear_distance = translation_to_desired_point.getNorm();
         double friction_constant = 0.0;
-        if (linear_distance >= Units.inchesToMeters(0.5)) {
+        if (linear_distance >= UnitConversions.inchesToMeters(0.5)) {
             friction_constant =
                     CONSTANTS.TRACTOR_BEAM_STATIC_FRICTION_CONSTANT
                             * CONSTANTS.MAX_TRANSLATION_RATE;
         }
-        Rotation2d direction_of_travel = translation_to_desired_point.getAngle();
+        Rotation2d direction_of_travel = translation_to_desired_point.getAngle().orElse(Rotation2d.ZERO);
         double velocity_output =
                 Math.min(
                         Math.abs(tractor_beam_controller_.calculate(linear_distance, 0))
@@ -428,19 +440,12 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 Radians);
         MwLog.log(getSubsystemKey() + "TractorBeam/DesiredPose", desired_tractor_beam_pose_);
 
-        desired_chassis_speeds_ = new ChassisSpeeds(x_component, y_component, 0.0);
-        if (Double.isNaN(max_ang_vel_for_tractor_beam_)) {
-            swerve_mech_.setChassisRequest(
-                    field_centric_rotation_lock_request_
-                            .withSpeeds(desired_chassis_speeds_)
-                            .withTargetHeading(desired_tractor_beam_pose_.getRotation()));
-        } else {
-            swerve_mech_.setChassisRequest(
-                    field_centric_rotation_lock_request_
-                            .withSpeeds(desired_chassis_speeds_)
-                            .withTargetHeading(desired_tractor_beam_pose_.getRotation())
-                            .withMaxAbsRotationalRate(max_ang_vel_for_tractor_beam_));
-        }
+        desired_chassis_speeds_ = new ChassisVelocities(x_component, y_component, 0.0);
+        swerve_mech_.setChassisRequest(
+                tractor_beam_request_
+                        .withSpeeds(desired_chassis_speeds_)
+                        .withTargetHeading(desired_tractor_beam_pose_.getRotation())
+                        .withMaxAbsRotationalRate(max_ang_vel_for_tractor_beam_));
     }
 
     private Pose2d choreoPathCommon() {
@@ -477,17 +482,17 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
 
         if (choreo_sample_to_apply_.isPresent()) {
             SwerveSample sample = choreo_sample_to_apply_.get();
-            MwLog.log(getSubsystemKey() + "Choreo/sample/DesiredPose", sample.getPose());
+            MwLog.log(getSubsystemKey() + "Choreo/Sample/Pose", sample.getPose());
             MwLog.log(
-                    getSubsystemKey() + "Choreo/sample/DesiredChassisSpeeds",
+                    getSubsystemKey() + "Choreo/Sample/Velocities",
                     sample.getChassisSpeeds());
 
-            ChassisSpeeds target_speeds = sample.getChassisSpeeds();
-            target_speeds.vxMetersPerSecond +=
+            ChassisVelocities target_speeds = sample.getChassisSpeeds();
+            target_speeds.vx +=
                     choreo_x_controller_.calculate(pose.getX(), sample.x);
-            target_speeds.vyMetersPerSecond +=
+            target_speeds.vy +=
                     choreo_y_controller_.calculate(pose.getY(), sample.y);
-            target_speeds.omegaRadiansPerSecond +=
+            target_speeds.omega +=
                     choreo_theta_controller_.calculate(
                             pose.getRotation().getRadians(), sample.heading);
 
@@ -496,7 +501,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                     field_speeds_request_.withSpeeds(desired_chassis_speeds_));
         } else {
             // If no sample is available, we will just stop the robot
-            desired_chassis_speeds_ = new ChassisSpeeds();
+            desired_chassis_speeds_ = new ChassisVelocities();
             swerve_mech_.setChassisRequest(new ChassisRequest.Idle());
         }
     }
@@ -513,16 +518,16 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
             // Generate new pose with overridden rotation
             Pose2d overridden_pose =
                     new Pose2d(sample.getPose().getTranslation(), desired_rotation_lock_rot_);
-            MwLog.log(getSubsystemKey() + "Choreo/sample/DesiredPose", overridden_pose);
+            MwLog.log(getSubsystemKey() + "Choreo/Sample/Pose", overridden_pose);
             // Generate new chassis speeds with overridden rotation speed
-            ChassisSpeeds overridden_speeds = sample.getChassisSpeeds();
-            overridden_speeds.omegaRadiansPerSecond = 0.0;
-            MwLog.log(getSubsystemKey() + "Choreo/sample/DesiredChassisSpeeds", overridden_speeds);
+            ChassisVelocities overridden_speeds = sample.getChassisSpeeds();
+            overridden_speeds.omega = 0.0;
+            MwLog.log(getSubsystemKey() + "Choreo/Sample/Velocities", overridden_speeds);
 
-            ChassisSpeeds target_speeds = overridden_speeds;
-            target_speeds.vxMetersPerSecond +=
+            ChassisVelocities target_speeds = overridden_speeds;
+            target_speeds.vx +=
                     choreo_x_controller_.calculate(pose.getX(), sample.x);
-            target_speeds.vyMetersPerSecond +=
+            target_speeds.vy +=
                     choreo_y_controller_.calculate(pose.getY(), sample.y);
 
             desired_chassis_speeds_ = target_speeds;
@@ -532,7 +537,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                             .withTargetHeading(desired_rotation_lock_rot_));
         } else {
             // If no sample is available, we will just stop the robot
-            desired_chassis_speeds_ = new ChassisSpeeds();
+            desired_chassis_speeds_ = new ChassisVelocities();
             swerve_mech_.setChassisRequest(new ChassisRequest.Idle());
         }
     }
@@ -628,7 +633,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     public void setDesiredTractorBeamPose(Pose2d pose) {
         desired_tractor_beam_pose_ = pose;
         max_lin_vel_for_tractor_beam_ = CONSTANTS.MAX_TRANSLATION_RATE;
-        max_ang_vel_for_tractor_beam_ = Double.NaN;
+        max_ang_vel_for_tractor_beam_ = 0.0;
     }
 
     /**
@@ -639,7 +644,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      */
     public void setDesiredTractorBeamPoseWithMaxLinVel(Pose2d pose, double max_lin_vel) {
         max_lin_vel_for_tractor_beam_ = max_lin_vel;
-        max_ang_vel_for_tractor_beam_ = Double.NaN;
+        max_ang_vel_for_tractor_beam_ = 0.0;
         desired_tractor_beam_pose_ = pose;
     }
 
@@ -675,7 +680,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      *
      * @param speeds desired chassis speeds
      */
-    public void setDesiredChassisSpeed(ChassisSpeeds speeds) {
+    public void setDesiredChassisSpeed(ChassisVelocities speeds) {
         desired_chassis_speeds_ = speeds;
     }
 
@@ -685,7 +690,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @param rotation desired rotation to lock to
      */
     public void setDesiredRotationLock(Rotation2d rotation) {
-        setDesiredRotationLockCOR(rotation, Translation2d.kZero);
+        setDesiredRotationLockCOR(rotation, Translation2d.ZERO);
     }
 
     /**
@@ -716,13 +721,13 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     }
 
     /**
-     * Command version of {@link #setDesiredChassisSpeed(ChassisSpeeds)} that sets the desired
+     * Command version of {@link #setDesiredChassisSpeed(ChassisVelocities)} that sets the desired
      * chassis speeds for tuning purposes.
      *
      * @param speeds desired chassis speeds (robot relative)
      * @return a command that sets the desired chassis speeds
      */
-    public Command chassisTuningCommand(ChassisSpeeds speeds) {
+    public Command chassisTuningCommand(ChassisVelocities speeds) {
         return Commands.startEnd(
                         () -> {
                             setDesiredChassisSpeed(speeds);
@@ -733,11 +738,11 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                         })
                 .withName(
                         "Chassis Tuning : X="
-                                + speeds.vxMetersPerSecond
+                                + speeds.vx
                                 + " Y="
-                                + speeds.vyMetersPerSecond
+                                + speeds.vy
                                 + " Omega="
-                                + speeds.omegaRadiansPerSecond);
+                                + speeds.omega);
     }
 
     /**
@@ -766,12 +771,12 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     /**
      * Calculates chassis speeds based on joystick inputs.
      *
-     * @return the controller inputs as a ChassisSpeeds object, where the x and y components
+     * @return the controller inputs as a ChassisVelocities object, where the x and y components
      *     represent the translation speeds and the omega component represents the angular speed
      */
-    private ChassisSpeeds calculateSpeedsBasedOnJoystickInputs() {
-        if (DriverStation.getAlliance().isEmpty()) {
-            return new ChassisSpeeds();
+    private ChassisVelocities calculateSpeedsBasedOnJoystickInputs() {
+        if (MatchState.getAlliance().isEmpty()) {
+            return new ChassisVelocities();
         }
 
         double x_magnitude =
@@ -784,8 +789,8 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 -MathUtil.applyDeadband(
                         driver_inputs_.right_x().getAsDouble(), CONSTANTS.CONTROLLER_DEADBAND);
         MwLog.log(
-                getSubsystemKey() + "JoystickRaw",
-                new ChassisSpeeds(x_magnitude, y_magnitude, angular_magnitude));
+                getSubsystemKey() + "Driver/JoystickRaw",
+                new ChassisVelocities(x_magnitude, y_magnitude, angular_magnitude));
 
         // Calculate base inputs as velocities (apply scalar)
         x_magnitude = x_magnitude * CONSTANTS.MAX_TRANSLATION_RATE * tele_op_velocity_scalar_;
@@ -796,8 +801,8 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         x_magnitude = x_tele_op_velocity_slew_limiter_.calculate(x_magnitude);
         y_magnitude = y_tele_op_velocity_slew_limiter_.calculate(y_magnitude);
 
-        ChassisSpeeds speeds = new ChassisSpeeds(x_magnitude, y_magnitude, angular_magnitude);
-        MwLog.log(getSubsystemKey() + "JoystickFiltered", speeds);
+        ChassisVelocities speeds = new ChassisVelocities(x_magnitude, y_magnitude, angular_magnitude);
+        MwLog.log(getSubsystemKey() + "Driver/JoystickFiltered", speeds);
         return speeds;
     }
 
@@ -805,13 +810,13 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * Calculates chassis speeds based on POV inputs. The POV angle is used to determine the
      * direction
      *
-     * @return the controller inputs as a ChassisSpeeds object, where the x and y components
+     * @return the controller inputs as a ChassisVelocities object, where the x and y components
      *     represent the translation speeds and the omega component represents the angular speed
      */
-    private ChassisSpeeds calculateSpeedBasedOnPOVInputs() {
+    private ChassisVelocities calculateSpeedBasedOnPOVInputs() {
         Optional<Rotation2d> pov = driver_inputs_.pov().get();
         if (pov.isEmpty()) {
-            return new ChassisSpeeds();
+            return new ChassisVelocities();
         }
 
         // Calculate the x and y magnitudes based on the POV angle
@@ -821,12 +826,12 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
                 -MathUtil.applyDeadband(
                         driver_inputs_.right_x().getAsDouble(), CONSTANTS.CONTROLLER_DEADBAND);
 
-        ChassisSpeeds speeds =
-                new ChassisSpeeds(
+        ChassisVelocities speeds =
+                new ChassisVelocities(
                         x_magnitude * CONSTANTS.MAX_CRAWL_RATE,
                         y_magnitude * CONSTANTS.MAX_CRAWL_RATE,
                         angular_magnitude * CONSTANTS.MAX_ANGULAR_RATE);
-        MwLog.log(getSubsystemKey() + "RequestedChassisSpeeds", speeds);
+        MwLog.log(getSubsystemKey() + "Driver/PovRequest", speeds);
         return speeds;
     }
 
@@ -836,9 +841,18 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @param reference the operator's perspective reference
      */
     public void setOperatorForwardDirection(OperatorPerspective reference) {
-        operator_forward_direction_ = reference.heading;
+        setOperatorForwardDirection(reference.heading);
+    }
+
+    /**
+     * Sets which field heading is "forward" for the driver.
+     *
+     * @param heading the heading, usually from {@link OperatorPerspective#forward}
+     */
+    public void setOperatorForwardDirection(Rotation2d heading) {
+        operator_forward_direction_ = heading;
         MwLog.log(
-                getSubsystemKey() + "OperatorForwardDirection",
+                getSubsystemKey() + "Driver/Forward",
                 operator_forward_direction_.getDegrees(),
                 Degrees);
     }
@@ -849,7 +863,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @param scalar the scalar value to set, clamped between 0 and 1
      */
     public void setTeleOpVelocityScalar(double scalar) {
-        tele_op_velocity_scalar_ = MathUtil.clamp(scalar, 0, 1);
+        tele_op_velocity_scalar_ = Math.clamp(scalar, 0, 1);
     }
 
     /**
@@ -859,7 +873,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @param rate_limit_scalar the scalar to apply to the max translation rate for slew limiting
      */
     public void setTeleOpVelocityRateLimitScalar(double rate_limit_scalar) {
-        tele_op_velocity_rl_scalar_ = MathUtil.clamp(rate_limit_scalar, 0.0, 1.0);
+        tele_op_velocity_rl_scalar_ = Math.clamp(rate_limit_scalar, 0.0, 1.0);
         // Update the rate limits dynamically without losing state
         x_tele_op_velocity_slew_limiter_.setRateLimit(
                 CONSTANTS.MAX_TRANSLATION_ACCEL * tele_op_velocity_rl_scalar_);
@@ -889,7 +903,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @return true if the robot is at the desired rotation, false otherwise
      */
     public boolean isAtDesiredRotation() {
-        return isAtDesiredRotation(Units.degreesToRadians(10.0));
+        return isAtDesiredRotation(UnitConversions.degreesToRadians(10.0));
     }
 
     /**
@@ -899,7 +913,7 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @return true if the robot is at the desired rotation within the tolerance, false otherwise
      */
     public boolean isAtDesiredRotation(double tolerance) {
-        return Math.abs(field_centric_rotation_lock_request_.HeadingController.getPositionError())
+        return Math.abs(field_centric_rotation_lock_request_.HeadingController.getError())
                 < tolerance;
     }
 
@@ -951,18 +965,18 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         Pose2d pose = getFieldPose();
         Pose2d final_pose = desired_choreo_traj_.getFinalPose(false).get();
         SwerveSample final_sample = desired_choreo_traj_.getFinalSample(false).get();
-        ChassisSpeeds field_speeds = getCurrentChassisSpeedsFieldRelative();
+        ChassisVelocities field_speeds = getCurrentChassisSpeedsFieldRelative();
         return MathUtil.isNear(
                         final_pose.getX(), pose.getX(), CONSTANTS.CHOREO_TRANSLATION_ERROR_MARGIN)
                 && MathUtil.isNear(
                         final_pose.getY(), pose.getY(), CONSTANTS.CHOREO_TRANSLATION_ERROR_MARGIN)
                 && MathUtil.isNear(
                         final_sample.vx,
-                        field_speeds.vxMetersPerSecond,
+                        field_speeds.vx,
                         CONSTANTS.CHOREO_VELOCITY_ERROR_MARGIN)
                 && MathUtil.isNear(
                         final_sample.vy,
-                        field_speeds.vyMetersPerSecond,
+                        field_speeds.vy,
                         CONSTANTS.CHOREO_VELOCITY_ERROR_MARGIN)
                 && choreo_timer_.get() >= desired_choreo_traj_.getTotalTime();
     }
@@ -1058,14 +1072,14 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     }
 
     /**
-     * Gets the chassis translation velocity in meters per second by calculating the magnitude of
-     * the current chassis speeds.
+     * Gets the measured chassis translation velocity in meters per second by calculating the
+     * magnitude of the current chassis speeds.
      *
      * @return the chassis translation velocity in meters per second
      */
     private double getChassisTranslationVelocity() {
-        ChassisSpeeds current_speeds = getDesiredChassisSpeeds();
-        return Math.hypot(current_speeds.vxMetersPerSecond, current_speeds.vyMetersPerSecond);
+        ChassisVelocities current_speeds = swerve_mech_.getCurrentChassisSpeeds();
+        return Math.hypot(current_speeds.vx, current_speeds.vy);
     }
 
     /**
@@ -1074,12 +1088,12 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
      * @return the chassis angular velocity in radians per second
      */
     private double getChassisAngularVelocity() {
-        return swerve_mech_.getCurrentChassisSpeeds().omegaRadiansPerSecond;
+        return swerve_mech_.getCurrentChassisSpeeds().omega;
     }
 
     /**
-     * Checks if the chassis is stationary by comparing the translation and angular velocities to
-     * predefined thresholds.
+     * Checks if the chassis is stationary by comparing the measured translation and angular
+     * velocities to predefined thresholds.
      *
      * @return true if the chassis is stationary, false otherwise
      */
@@ -1119,14 +1133,14 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     /**
      * Returns the current module states (turn angles and drive velocities) for all of the modules.
      */
-    public SwerveModuleState[] getCurrentModuleStates() {
+    public SwerveModuleVelocity[] getCurrentModuleStates() {
         return swerve_mech_.getCurrentModuleStates();
     }
 
     /**
      * Returns the setpoint module states (turn angles and drive velocities) for all of the modules.
      */
-    public SwerveModuleState[] getSetpointModuleStates() {
+    public SwerveModuleVelocity[] getSetpointModuleStates() {
         return swerve_mech_.getSetpointModuleStates();
     }
 
@@ -1136,17 +1150,17 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     }
 
     /** Returns the measured chassis speeds of the robot. */
-    public ChassisSpeeds getCurrentChassisSpeeds() {
+    public ChassisVelocities getCurrentChassisSpeeds() {
         return swerve_mech_.getCurrentChassisSpeeds();
     }
 
     /** Returns the setpoint chassis speeds of the robot. */
-    public ChassisSpeeds getSetpointChassisSpeeds() {
+    public ChassisVelocities getSetpointChassisSpeeds() {
         return swerve_mech_.getSetpointChassisSpeeds();
     }
 
     /** Returns the desired chassis speeds of the robot (target speeds from commands). */
-    public ChassisSpeeds getDesiredChassisSpeeds() {
+    public ChassisVelocities getDesiredChassisSpeeds() {
         return desired_chassis_speeds_;
     }
 
@@ -1175,9 +1189,8 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
     }
 
     /** Returns the measured chassis speeds rotated into the field frame. */
-    public ChassisSpeeds getCurrentChassisSpeedsFieldRelative() {
-        return ChassisSpeeds.fromRobotRelativeSpeeds(
-                getCurrentChassisSpeeds(), getFieldPose().getRotation());
+    public ChassisVelocities getCurrentChassisSpeedsFieldRelative() {
+        return getCurrentChassisSpeeds().toFieldRelative(getFieldPose().getRotation());
     }
 
     /** Returns the underlying swerve mechanism for subclasses that need direct access. */
@@ -1185,9 +1198,9 @@ public abstract class MwSwerveSubsystem<C extends MwSwerveConstants>
         return swerve_mech_;
     }
 
-    private ChassisSpeeds removeOperatorPerspective(ChassisSpeeds speeds) {
-        Translation2d tmp = new Translation2d(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond);
+    private ChassisVelocities removeOperatorPerspective(ChassisVelocities speeds) {
+        Translation2d tmp = new Translation2d(speeds.vx, speeds.vy);
         tmp = tmp.rotateBy(operator_forward_direction_);
-        return new ChassisSpeeds(tmp.getX(), tmp.getY(), speeds.omegaRadiansPerSecond);
+        return new ChassisVelocities(tmp.getX(), tmp.getY(), speeds.omega);
     }
 }

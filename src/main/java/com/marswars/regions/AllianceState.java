@@ -1,7 +1,8 @@
 package com.marswars.regions;
 
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.driverstation.Alliance;
 import java.util.Optional;
 
 /**
@@ -42,8 +43,8 @@ public final class AllianceState {
 
     /** Reads the alliance now, whether or not the cached reading is stale. */
     public static synchronized void refresh() {
-        Optional<Alliance> alliance = overridden_ ? override_ : DriverStation.getAlliance();
-        boolean red = alliance.isPresent() && alliance.get() == Alliance.Red;
+        Optional<Alliance> alliance = overridden_ ? override_ : MatchState.getAlliance();
+        boolean red = alliance.isPresent() && alliance.get() == Alliance.RED;
         if (read_once_ && red != red_) {
             change_count_++;
         }

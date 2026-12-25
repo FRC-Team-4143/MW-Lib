@@ -2,12 +2,12 @@ package com.marswars.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Transform2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.util.Units;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Transform2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.util.UnitConversions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,14 +31,14 @@ class LaunchCalculatorTest {
         calculator.setPhaseDelay(0.03);
         
         // Add sample data points for hood angle (distance -> angle)
-        calculator.addHoodAnglePoint(1.5, Units.degreesToRadians(20.0));
-        calculator.addHoodAnglePoint(2.0, Units.degreesToRadians(24.0));
-        calculator.addHoodAnglePoint(2.5, Units.degreesToRadians(27.0));
-        calculator.addHoodAnglePoint(3.0, Units.degreesToRadians(29.0));
-        calculator.addHoodAnglePoint(3.5, Units.degreesToRadians(31.0));
-        calculator.addHoodAnglePoint(4.0, Units.degreesToRadians(32.0));
-        calculator.addHoodAnglePoint(5.0, Units.degreesToRadians(35.0));
-        calculator.addHoodAnglePoint(5.5, Units.degreesToRadians(37.0));
+        calculator.addHoodAnglePoint(1.5, UnitConversions.degreesToRadians(20.0));
+        calculator.addHoodAnglePoint(2.0, UnitConversions.degreesToRadians(24.0));
+        calculator.addHoodAnglePoint(2.5, UnitConversions.degreesToRadians(27.0));
+        calculator.addHoodAnglePoint(3.0, UnitConversions.degreesToRadians(29.0));
+        calculator.addHoodAnglePoint(3.5, UnitConversions.degreesToRadians(31.0));
+        calculator.addHoodAnglePoint(4.0, UnitConversions.degreesToRadians(32.0));
+        calculator.addHoodAnglePoint(5.0, UnitConversions.degreesToRadians(35.0));
+        calculator.addHoodAnglePoint(5.5, UnitConversions.degreesToRadians(37.0));
         
         // Add sample data points for flywheel speed (distance -> speed in rad/s)
         calculator.addFlywheelSpeedPoint(1.5, 200.0);
@@ -65,7 +65,7 @@ class LaunchCalculatorTest {
     void testStationaryShot() {
         // Robot at origin, target at (3, 0)
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 0, 0); // Stationary
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 0, 0); // Stationary
         Translation2d target = new Translation2d(3.0, 0.0);
         
         LaunchCalculator.LaunchParameters params = calculator.calculateLaunchParameters(
@@ -85,8 +85,8 @@ class LaunchCalculatorTest {
         assertEquals(3.3, params.distance, 0.1, "Distance should account for launcher offset");
         
         // Hood angle should be interpolated for ~3.3m
-        assertTrue(params.hood_angle > Units.degreesToRadians(29.0) 
-            && params.hood_angle < Units.degreesToRadians(32.0),
+        assertTrue(params.hood_angle > UnitConversions.degreesToRadians(29.0) 
+            && params.hood_angle < UnitConversions.degreesToRadians(32.0),
             "Hood angle should be between 29 and 32 degrees");
         
         // Flywheel speed should be interpolated for ~3.3m
@@ -98,7 +98,7 @@ class LaunchCalculatorTest {
     void testMovingShot() {
         // Robot at origin, moving forward at 1 m/s, target at (3, 0)
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(1.0, 0, 0); // Moving forward
+        ChassisVelocities robotVelocity = new ChassisVelocities(1.0, 0, 0); // Moving forward
         Translation2d target = new Translation2d(3.0, 0.0);
         
         LaunchCalculator.LaunchParameters params = calculator.calculateLaunchParameters(
@@ -124,7 +124,7 @@ class LaunchCalculatorTest {
     void testLateralMotionCompensation() {
         // Robot at (2, 0), moving sideways at 2 m/s, target at (4, 2)
         Pose2d robotPose = new Pose2d(2.0, 0.0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 2.0, 0); // Moving sideways
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 2.0, 0); // Moving sideways
         Translation2d target = new Translation2d(4.0, 2.0);
         
         LaunchCalculator.LaunchParameters params = calculator.calculateLaunchParameters(
@@ -146,7 +146,7 @@ class LaunchCalculatorTest {
     void testOutOfRangeShot() {
         // Robot at origin, target too far away
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 0, 0);
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 0, 0);
         Translation2d target = new Translation2d(10.0, 0.0); // 10m away
         
         LaunchCalculator.LaunchParameters params = calculator.calculateLaunchParameters(
@@ -190,7 +190,7 @@ class LaunchCalculatorTest {
     @Test
     void testCacheClearing() {
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 0, 0);
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 0, 0);
         Translation2d target = new Translation2d(3.0, 0.0);
         
         // Calculate once
@@ -240,13 +240,13 @@ class LaunchCalculatorTest {
         assertNotNull(calc, "Builder should create calculator");
         
         // Add some data
-        calc.addHoodAnglePoint(2.0, Units.degreesToRadians(25.0));
+        calc.addHoodAnglePoint(2.0, UnitConversions.degreesToRadians(25.0));
         calc.addFlywheelSpeedPoint(2.0, 225.0);
         calc.addTimeOfFlightPoint(2.0, 1.0);
         
         // Should be able to calculate
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 0, 0);
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 0, 0);
         Translation2d target = new Translation2d(2.0, 0.0);
         
         LaunchCalculator.LaunchParameters params = calc.calculateLaunchParameters(
@@ -262,7 +262,7 @@ class LaunchCalculatorTest {
     void testInterpolation() {
         // Test that interpolation works between defined points
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 0, 0);
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 0, 0);
         
         // Target at distance that requires interpolation
         // With launcher 0.3m behind robot center, need to account for that
@@ -275,11 +275,11 @@ class LaunchCalculatorTest {
         );
         
         // Hood angle should be interpolated around 2.5m point (27°)
-        double expectedMinAngle = Units.degreesToRadians(25.0);
-        double expectedMaxAngle = Units.degreesToRadians(29.0);
+        double expectedMinAngle = UnitConversions.degreesToRadians(25.0);
+        double expectedMaxAngle = UnitConversions.degreesToRadians(29.0);
         
         assertTrue(params.hood_angle >= expectedMinAngle && params.hood_angle <= expectedMaxAngle,
-            "Hood angle should be interpolated between defined points, got " + Units.radiansToDegrees(params.hood_angle) + " degrees");
+            "Hood angle should be interpolated between defined points, got " + UnitConversions.radiansToDegrees(params.hood_angle) + " degrees");
         
         // Flywheel speed should be interpolated around 2.5m point (230)
         assertTrue(params.flywheel_speed >= 220.0 && params.flywheel_speed <= 245.0,
@@ -290,7 +290,7 @@ class LaunchCalculatorTest {
     void testPoseTargetOverload() {
         // Test the overload that takes a Pose2d for target instead of Translation2d
         Pose2d robotPose = new Pose2d(0, 0, new Rotation2d());
-        ChassisSpeeds robotVelocity = new ChassisSpeeds(0, 0, 0);
+        ChassisVelocities robotVelocity = new ChassisVelocities(0, 0, 0);
         Pose2d targetPose = new Pose2d(3.0, 0.0, Rotation2d.fromDegrees(90)); // Rotation should be ignored
         
         LaunchCalculator.LaunchParameters params = calculator.calculateLaunchParameters(

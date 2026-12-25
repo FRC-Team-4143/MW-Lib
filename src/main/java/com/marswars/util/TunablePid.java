@@ -4,7 +4,7 @@ import com.ctre.phoenix6.configs.SlotConfigs;
 import com.ctre.phoenix6.swerve.utility.PhoenixPIDController;
 
 import com.marswars.logging.MwLog;
-import edu.wpi.first.math.controller.PIDController;
+import org.wpilib.math.controller.PIDController;
 
 import java.util.function.Consumer;
 
@@ -93,6 +93,20 @@ public class TunablePid {
             MwLog.tunable(
                     key + "/kD", controller.getD(), newD -> controller.setD(newD));
         }
+
+    /**
+     * @param gains a motor controller's gains for one slot
+     * @return true if any gain is set, meaning the slot is in use
+     */
+    public static boolean hasGains(SlotConfigs gains) {
+        return gains.kP != 0.0
+                || gains.kI != 0.0
+                || gains.kD != 0.0
+                || gains.kS != 0.0
+                || gains.kV != 0.0
+                || gains.kA != 0.0
+                || gains.kG != 0.0;
+    }
 
     private TunablePid() {}
 }

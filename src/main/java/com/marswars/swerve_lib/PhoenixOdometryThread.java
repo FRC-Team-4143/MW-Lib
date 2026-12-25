@@ -13,19 +13,20 @@
 
 package com.marswars.swerve_lib;
 
-import static edu.wpi.first.units.Units.Radians;
-import static edu.wpi.first.units.Units.Rotations;
+import org.wpilib.driverstation.DriverStationErrors;
+import static org.wpilib.units.Units.Radians;
+import static org.wpilib.units.Units.Rotations;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusSignal;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.util.Units;
-import edu.wpi.first.units.measure.Angle;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.RobotController;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.util.UnitConversions;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.system.Timer;
 import com.marswars.swerve_lib.SwerveMeasurements.GyroMeasurement;
 import com.marswars.swerve_lib.SwerveMeasurements.ModuleMeasurement;
 import com.marswars.swerve_lib.SwerveMeasurements.SwerveMeasurement;
@@ -68,6 +69,7 @@ public class PhoenixOdometryThread extends Thread {
     private final SwerveSamplesInputsAutoLogged swerve_samples_inputs_ = new SwerveSamplesInputsAutoLogged();
     private final double ODOMETRY_FREQUENCY;
     private final String bus_name_;
+    private final String samples_key_;
     private final double wheel_circumference_m_;
 
     private static PhoenixOdometryThread instance = null;
@@ -77,12 +79,14 @@ public class PhoenixOdometryThread extends Thread {
      *
      * @param bus_name The CAN bus name the Phoenix devices are on
      * @param wheel_radius_m The wheel radius in meters
+     * @param logging_prefix The swerve subsystem's logging prefix
      */
-    public static void configure(String bus_name, double wheel_radius_m) {
+    public static void configure(
+            String bus_name, double wheel_radius_m, String logging_prefix) {
         if (instance != null) {
-            DriverStation.reportWarning("PhoenixOdometryThread already configured!", false);
+            DriverStationErrors.reportWarning("PhoenixOdometryThread already configured!", false);
         }
-        instance = new PhoenixOdometryThread(bus_name, wheel_radius_m);
+        instance = new PhoenixOdometryThread(bus_name, wheel_radius_m, logging_prefix);
     }
 
     /**
@@ -99,11 +103,13 @@ public class PhoenixOdometryThread extends Thread {
         return instance;
     }
 
-    private PhoenixOdometryThread(String bus_name, double wheel_radius_m) {
+    private PhoenixOdometryThread(
+            String bus_name, double wheel_radius_m, String logging_prefix) {
         setName("PhoenixOdometryThread");
         setDaemon(true);
 
         bus_name_ = bus_name;
+        samples_key_ = logging_prefix + "OdometrySamples";
         wheel_circumference_m_ = 2.0 * Math.PI * wheel_radius_m;
 
         // Determine if using CAN FD bus
@@ -223,7 +229,7 @@ public class PhoenixOdometryThread extends Thread {
     public void enqueueModuleSamples(
             int index, double[] stamps, Rotation2d[] steer_positions, double[] drive_positions) {
         if (!IS_SIM) {
-            DriverStation.reportWarning(
+            DriverStationErrors.reportWarning(
                     "Attempted to enqueue module measurement on real robot!", false);
             return;
         }
@@ -235,7 +241,7 @@ public class PhoenixOdometryThread extends Thread {
                 sample.timestamp = stamps[i];
                 sample.module_positions =
                         new SwerveModulePosition(
-                                Units.radiansToRotations(drive_positions[i])
+                                UnitConversions.radiansToRotations(drive_positions[i])
                                         * wheel_circumference_m_,
                                 steer_positions[i]);
 
@@ -276,7 +282,7 @@ public class PhoenixOdometryThread extends Thread {
      */
     public void enqueueGyroSamples(double[] timestamps, Rotation2d[] samples) {
         if (!IS_SIM) {
-            DriverStation.reportWarning(
+            DriverStationErrors.reportWarning(
                     "Attempted to enqueue gyro measurement on real robot!", false);
             return;
         }
@@ -325,7 +331,7 @@ public class PhoenixOdometryThread extends Thread {
                     gyroYawsRad[i] = gyroMeasurement.gyro_yaw.getRadians();
                     for (int j = 0; j < 4; j++) {
                         ModuleMeasurement moduleMeasurement = module_queues_.get(j).poll();
-                        moduleDistancesMeters[i * 4 + j] = moduleMeasurement.module_positions.distanceMeters;
+                        moduleDistancesMeters[i * 4 + j] = moduleMeasurement.module_positions.distance;
                         moduleSteerAnglesRad[i * 4 + j] = moduleMeasurement.module_positions.angle.getRadians();
                     }
                 }
@@ -339,7 +345,7 @@ public class PhoenixOdometryThread extends Thread {
             }
         }
 
-        Logger.processInputs("Odometry/SwerveSamples", swerve_samples_inputs_);
+        Logger.processInputs(samples_key_, swerve_samples_inputs_);
 
         int num_samples = swerve_samples_inputs_.timestamps.length;
         List<SwerveMeasurement> swerveSamples = new ArrayList<>(num_samples);
@@ -357,6 +363,15 @@ public class PhoenixOdometryThread extends Thread {
             swerveSamples.add(sample);
         }
         return swerveSamples;
+    }
+
+    /**
+     * The real clock, for samples taken on this thread. Not {@code Timer.getTimestamp()}:
+     * AdvantageKit holds that one still for a whole robot loop, so every sample taken during a
+     * loop would get the same time.
+     */
+    static double sampleClockSeconds() {
+        return Timer.getMonotonicTimestamp();
     }
 
     /** {@inheritDoc} */
@@ -387,7 +402,7 @@ public class PhoenixOdometryThread extends Thread {
                 // Sample timestamp is current FPGA time minus average CAN latency
                 // Default timestamps from Phoenix are NOT compatible with
                 // FPGA timestamps, this solution is imperfect but close
-                double timestamp = RobotController.getFPGATime() / 1e6;
+                double timestamp = sampleClockSeconds();
                 double totalLatency = 0.0;
                 for (BaseStatusSignal signal : all_signals_) {
                     totalLatency += signal.getTimestamp().getLatency();

@@ -1,16 +1,25 @@
 package com.marswars.logging;
 
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StringPublisher;
+import com.marswars.util.Alerts;
+import org.wpilib.system.Timer;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StringPublisher;
 import com.marswars.util.RobotIdentity;
-import edu.wpi.first.units.Unit;
-import edu.wpi.first.util.datalog.DataLogReader;
-import edu.wpi.first.util.datalog.DataLogRecord;
-import edu.wpi.first.util.struct.StructSerializable;
-import edu.wpi.first.wpilibj.Alert;
-import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.RobotBase;
+import org.wpilib.units.Unit;
+import org.wpilib.datalog.DataLogReader;
+import org.wpilib.datalog.DataLogRecord;
+import org.wpilib.util.struct.StructSerializable;
+import org.wpilib.util.Alert;
+import org.wpilib.util.Alert.Level;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.hardware.power.PowerDistribution;
+import com.ctre.phoenix6.SignalLogger;
+import java.io.EOFException;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.util.NoSuchElementException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,10 +28,12 @@ import java.util.function.DoubleConsumer;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.mechanism.LoggedMechanism2d;
-import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
+import org.tukaani.xz.XZInputStream;
+import org.wpilib.tunable.TunableDouble;
+import org.wpilib.tunable.Tunables;
 
 /**
  * Logging facade for MW-Lib. Wraps AdvantageKit's Logger with DogLog-compatible call signatures
@@ -38,9 +49,19 @@ public final class MwLog {
 
     private static boolean initialized_ = false;
 
-    // Tunable registry — LoggedNetworkNumber.periodic() is auto-driven by the Logger;
+    /** Where vendor logs wait to be copied into the robot log; the path AdvantageKit recommends. */
+    private static final String VENDOR_LOG_DIRECTORY = "/home/systemcore/logs/";
+
+    /** Metadata is in the first loop's data, so only this much of a log is read to find it. */
+    private static final int METADATA_SEARCH_BYTES = 8 * 1024 * 1024;
+
+    /** The robot's log file writer; null in simulation and replay. */
+    private static WPILOGWriter robot_log_writer_ = null;
+
+    // Tunable registry — AdvantageKit logs and replays the values (its tunable backend);
     // we only need to detect value changes and invoke the consumer.
-    private record TunableEntry(LoggedNetworkNumber number, double[] last, DoubleConsumer consumer) {}
+    private record TunableEntry(
+            String key, TunableDouble number, double[] last, DoubleConsumer consumer) {}
     private static final List<TunableEntry> tunables_ = new ArrayList<>();
 
     // time()/timeEnd() registry
@@ -64,11 +85,21 @@ public final class MwLog {
             NetworkTableInstance.getDefault().getStringTopic("/Metadata/MWLIB_VERSION").publish();
 
     private static final Alert dirty_alert_ =
-            new Alert("Dirty git directory, this can lead to unreproducible results", AlertType.kInfo);
+            Alerts.create("Dirty git directory, this can lead to unreproducible results", Level.LOW);
 
     // -------------------------------------------------------------------------
     // Lifecycle
     // -------------------------------------------------------------------------
+
+    /** For {@link LogKeyAudit}: makes {@link #init} do nothing, so a test writes no log files. */
+    static synchronized void skipInit() {
+        initialized_ = true;
+    }
+
+    /** The key of every tunable registered so far. */
+    static List<String> tunableKeys() {
+        return tunables_.stream().map(TunableEntry::key).toList();
+    }
 
     /** Idempotent. Sets up data receivers and calls Logger.start(). */
     public static synchronized void init(Object buildConstants) {
@@ -79,22 +110,58 @@ public final class MwLog {
         recordMwLibVersion();
         Logger.recordMetadata("RobotName", RobotIdentity.getInstance().getRobotName());
 
+        // Tunables publish at the path they are given (/Tuning/..., /SmartDashboard/...), not under
+        // WPILib 2027's default /Tunables, so dashboard layouts keep their topics.
+        Logger.setTunablePrefix("");
+
+        // Logs are compressed (.wpilogxz). Replay output isn't: replay runs as fast as it can,
+        // and compressing would slow it down.
         if (RobotBase.isSimulation()) {
             String replayPath = replayLogPath();
             if (replayPath != null) {
                 Logger.setReplaySource(new WPILOGReader(replayPath));
                 Logger.addDataReceiver(
-                        new WPILOGWriter(LogFileUtil.addPathSuffix(replayPath, "_replay")));
+                        new WPILOGWriter(LogFileUtil.addPathSuffix(replayPath, "_replay"))
+                                .withNoCompression());
             } else {
                 Logger.addDataReceiver(new WPILOGWriter());
                 Logger.addDataReceiver(new NT4Publisher());
             }
         } else {
-            Logger.addDataReceiver(new WPILOGWriter("/U/logs"));
+            robot_log_writer_ = new WPILOGWriter(); // the USB drive, /U/logs
+            Logger.addDataReceiver(robot_log_writer_);
             Logger.addDataReceiver(new NT4Publisher());
+            // Copies Phoenix's own .hoot logs (every CAN signal, full rate) into the robot log
+            Logger.setVendorLogDirectory(VENDOR_LOG_DIRECTORY);
         }
 
         Logger.start();
+
+        // After Logger.start, which creates the folder. Phoenix starts logging by itself.
+        if (RobotBase.isReal()) {
+            SignalLogger.setPath(VENDOR_LOG_DIRECTORY);
+        }
+    }
+
+    /**
+     * Logs the power distribution board's channel currents, voltage and faults. AdvantageKit 2027
+     * no longer finds the board by itself, so call this once, before {@link #init}.
+     *
+     * @param board the robot's REV PDH or CTRE PDP
+     */
+    public static void enablePowerDistributionLogging(PowerDistribution board) {
+        Logger.enablePowerDistributionLogging(board);
+    }
+
+    /**
+     * True while log data is being lost: no USB drive, a failed file, or a logger that can't keep
+     * up. AdvantageKit already shows a Driver Station alert; use this to drive an LED in the pit.
+     *
+     * @return true if this run's log is missing or incomplete
+     */
+    public static boolean hasLoggingFault() {
+        return Logger.getReceiverQueueFault()
+                || (robot_log_writer_ != null && robot_log_writer_.getFailedFault());
     }
 
     /** True when running a log replay (AKIT_LOG_PATH env var is set). */
@@ -120,13 +187,14 @@ public final class MwLog {
      */
     public static String readReplayMetadata(String key) {
         String path = replayLogPath();
-        if (path == null) {
-            return null;
-        }
+        return path == null ? null : readMetadata(path, key);
+    }
 
+    /** Reads one metadata value from a .wpilog or .wpilogxz file, or null if it isn't there. */
+    static String readMetadata(String path, String key) {
         String entry_name = "/RealMetadata/" + key;
         try {
-            DataLogReader reader = new DataLogReader(path);
+            DataLogReader reader = new DataLogReader(readLogStart(path));
             if (!reader.isValid()) {
                 return null;
             }
@@ -142,15 +210,37 @@ public final class MwLog {
                     return record.getString();
                 }
             }
+        } catch (NoSuchElementException e) {
+            return null; // the part that was read ends inside a record
         } catch (IOException e) {
             System.err.println("MwLog: failed to read replay metadata: " + e.getMessage());
         }
         return null;
     }
 
+    /** The first part of a log file, decompressed. */
+    private static ByteBuffer readLogStart(String path) throws IOException {
+        try (InputStream file = new FileInputStream(path);
+                InputStream log = path.endsWith(".wpilogxz") ? new XZInputStream(file) : file) {
+            byte[] start = new byte[METADATA_SEARCH_BYTES];
+            int length = 0;
+            try {
+                // Small reads: one that reaches the cut below loses everything it had read
+                int read = log.read(start, 0, 4096);
+                while (read > 0) {
+                    length += read;
+                    read = log.read(start, length, Math.min(4096, start.length - length));
+                }
+            } catch (EOFException e) {
+                // Normal: switching the robot off cuts a compressed log short
+            }
+            return ByteBuffer.wrap(start, 0, length).slice();
+        }
+    }
+
     /** Deterministic loop timestamp in seconds (sourced from the log during replay). */
     public static double timestampSeconds() {
-        return Logger.getTimestamp() / 1e6;
+        return Logger.getTimestampNanos() / 1e9;
     }
 
     /**
@@ -177,10 +267,10 @@ public final class MwLog {
      * Tunable changes are captured in the log and replay identically.
      */
     public static void tunable(String key, double defaultValue, DoubleConsumer onChange) {
-        LoggedNetworkNumber number = new LoggedNetworkNumber("/Tuning/" + key, defaultValue);
+        TunableDouble number = Tunables.addDouble("/Tuning/" + key, defaultValue);
         // Use a single-element array so the lambda can capture a mutable reference
         double[] last = {defaultValue};
-        tunables_.add(new TunableEntry(number, last, onChange));
+        tunables_.add(new TunableEntry(key, number, last, onChange));
         onChange.accept(defaultValue);
     }
 
@@ -188,17 +278,30 @@ public final class MwLog {
     // Timing
     // -------------------------------------------------------------------------
 
-    /** Starts a named timer. Call timeEnd(key) to record elapsed seconds. */
+    /**
+     * Starts a named timer. {@link #timeEnd} logs the time since.
+     *
+     * @param key the log key, ending in {@code Ms}
+     */
     public static void time(String key) {
-        timing_starts_.put(key, timestampSeconds());
+        timing_starts_.put(key, Timer.getMonotonicTimestamp());
     }
 
-    /** Records elapsed seconds since time(key) was called. */
+    /**
+     * Logs the milliseconds since {@link #time} was called with the same key. Uses the real clock:
+     * AdvantageKit freezes the loop clock, which would always measure 0.
+     */
     public static void timeEnd(String key) {
-        Double start = timing_starts_.remove(key);
-        if (start != null) {
-            Logger.recordOutput(key, timestampSeconds() - start);
+        double elapsed_ms = takeElapsedMillis(key);
+        if (!Double.isNaN(elapsed_ms)) {
+            Logger.recordOutput(key, elapsed_ms);
         }
+    }
+
+    /** Stops the timer. Returns NaN if it wasn't started. */
+    static double takeElapsedMillis(String key) {
+        Double start = timing_starts_.remove(key);
+        return start == null ? Double.NaN : (Timer.getMonotonicTimestamp() - start) * 1000.0;
     }
 
     // -------------------------------------------------------------------------
@@ -219,12 +322,12 @@ public final class MwLog {
     /** Logs a 2D mechanism drawing. Call every loop: the drawing is re-read each time. */
     public static void log(String key, LoggedMechanism2d value)         { Logger.recordOutput(key, value); }
 
-    /** Logs any single WPI struct (Pose2d, Pose3d, ChassisSpeeds, Rotation2d, …). */
+    /** Logs any single WPI struct (Pose2d, Pose3d, ChassisVelocities, Rotation2d, …). */
     public static <T extends StructSerializable> void log(String key, T value) {
         Logger.recordOutput(key, value);
     }
 
-    /** Logs any WPI struct array (SwerveModuleState[], SwerveModulePosition[], Pose2d[], …). */
+    /** Logs any WPI struct array (SwerveModuleVelocity[], SwerveModulePosition[], Pose2d[], …). */
     public static <T extends StructSerializable> void log(String key, T[] value) {
         Logger.recordOutput(key, value);
     }

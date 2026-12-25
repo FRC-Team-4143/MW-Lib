@@ -65,7 +65,7 @@ class BrokenAutosTest {
 
     @AfterEach
     void restoreLog() {
-        BehaviorTreeAuto.message_log_ = edu.wpi.first.wpilibj.DataLogManager::log;
+        BehaviorTreeAuto.message_log_ = org.wpilib.system.DataLogManager::log;
     }
 
     private Path dir() throws URISyntaxException {

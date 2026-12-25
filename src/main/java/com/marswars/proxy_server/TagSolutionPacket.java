@@ -1,7 +1,7 @@
 package com.marswars.proxy_server;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import com.marswars.proxy_server.proto.CoreProto;
 import com.marswars.proxy_server.proto.TagSolutionProto;
 import java.util.ArrayList;

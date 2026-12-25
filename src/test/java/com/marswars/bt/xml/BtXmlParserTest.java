@@ -10,8 +10,11 @@ import com.marswars.bt.core.NodeSpec;
 import com.marswars.bt.core.PortType;
 import com.marswars.bt.core.TreeSpec;
 import java.nio.file.Path;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class BtXmlParserTest {
     /** Fixture from the test classpath (independent of the test working directory). */
@@ -142,5 +145,51 @@ class BtXmlParserTest {
                 .append(n.subtreeId()).append(' ').append(n.attributes());
         n.children().forEach(c -> describe(sb, c));
         sb.append(')');
+    }
+
+    @Test
+    void includedFilesMayShareAThird(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("common.xml"), library("Common", ""));
+        Files.writeString(dir.resolve("a.xml"), library("A", "<include path=\"common.xml\"/>"));
+        Files.writeString(dir.resolve("b.xml"), library("B", "<include path=\"common.xml\"/>"));
+        TreeSpec spec =
+                BtXmlParser.parse(
+                        library(
+                                "Main",
+                                "<include path=\"a.xml\"/><include path=\"b.xml\"/>"),
+                        dir);
+        assertEquals(List.of("Common", "A", "B", "Main"), List.copyOf(spec.trees().keySet()));
+
+        // A second definition of the same tree is still an error
+        Files.writeString(dir.resolve("b.xml"), library("Common", ""));
+        BtXmlException duplicate =
+                assertThrows(
+                        BtXmlException.class,
+                        () ->
+                                BtXmlParser.parse(
+                                        library(
+                                                "Main",
+                                                "<include path=\"a.xml\"/>"
+                                                        + "<include path=\"b.xml\"/>"),
+                                        dir));
+        assertTrue(duplicate.getMessage().contains("already defined"), duplicate.getMessage());
+    }
+
+    @Test
+    void includeCycleIsRejected(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("a.xml"), library("A", "<include path=\"b.xml\"/>"));
+        Files.writeString(dir.resolve("b.xml"), library("B", "<include path=\"a.xml\"/>"));
+        BtXmlException cycle =
+                assertThrows(
+                        BtXmlException.class, () -> BtXmlParser.parse(dir.resolve("a.xml")));
+        assertTrue(cycle.getMessage().contains("include cycle"), cycle.getMessage());
+    }
+
+    private static String library(String tree, String includes) {
+        return "<root BTCPP_format=\"4\">"
+                + includes
+                + "<BehaviorTree ID=\""
+                + tree
+                + "\"><AlwaysSuccess/></BehaviorTree></root>";
     }
 }
