@@ -350,7 +350,7 @@ public class ProxyServerThread extends Thread {
             // Each datagram is one envelope; parse it into the reused instance
             receive_source_.setInput(receive_buffer_, 0, packet.getLength());
             try {
-                receive_envelope_.clearQuick().mergeFrom(receive_source_);
+                parseEnvelope(receive_envelope_, receive_source_);
             } catch (IOException e) {
                 MwLog.log("/Proxy/DroppedPacket", "malformed envelope from " + client_key);
                 return false;
@@ -404,6 +404,19 @@ public class ProxyServerThread extends Thread {
 
         // packet was processed correctly
         return true;
+    }
+
+    /**
+     * Parses one datagram into a reused envelope. Senders leave out fields that are 0, false or
+     * empty, so the envelope has to go back to its defaults first. {@code clearQuick()} is not enough:
+     * it only marks fields as absent, and their getters keep returning the last packet's values.
+     *
+     * @param envelope the envelope to overwrite
+     * @param source the datagram's bytes
+     * @throws IOException if the bytes are not a valid envelope
+     */
+    static void parseEnvelope(EnvelopeProto.Envelope envelope, ProtoSource source) throws IOException {
+        envelope.clear().mergeFrom(source);
     }
 
     /**
