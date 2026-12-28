@@ -19,3 +19,10 @@ message Pose2d {
   double y_m = 2;
   double theta_rad = 3;
 }
+
+// A point in the robot frame: origin on the ground under the robot, x forward, y left, z up.
+message Point3d {
+  double x_m = 1;
+  double y_m = 2;
+  double z_m = 3;
+}
