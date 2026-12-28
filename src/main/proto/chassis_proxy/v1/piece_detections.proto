@@ -18,6 +18,8 @@ message Detection {
   // Center of the object relative to the robot when the frame was taken, assuming it rests on the
   // ground. Unset when it can't be computed (for example, the class has no configured height).
   Point3d position = 4;
+  // The detector's confidence in this detection, from 0 to 1.
+  double confidence = 5;
 }
 
 // Every detection one camera produced for a frame (empty when it saw nothing).
